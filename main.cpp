@@ -1,4 +1,7 @@
 #include <array>
+#include <charconv>
+#include <sstream>
+#include <string>
 #include <cstdint>
 #include <iostream>
 #include <optional>
@@ -34,13 +37,41 @@ void print_bitboard(Bitboard mask) {
     std::cout << "  a b c d e f g h\n";
 }
 
+enum class Color { White, Black };
+enum class Promotion { None, Knight, Bishop, Rook, Queen };
+enum class MoveKind { Normal, DoublePush, EnPassant, Castle };
+
+struct Move {
+    int from;
+    int to;
+    Promotion promotion = Promotion::None;
+    MoveKind kind = MoveKind::Normal;
+};
+
+enum CastlingRight { WhiteKingSide = 1, WhiteQueenSide = 2,
+                     BlackKingSide = 4, BlackQueenSide = 8 };
+
 struct Position {
     // One bitboard for each piece type and color, in symbol order.
     static constexpr std::string_view symbols = "PNBRQKpnbrqk";
     std::array<Bitboard, symbols.size()> pieces{};
 
+    Color turn = Color::White;
+    unsigned castling = 0;
+    std::optional<int> en_passant;
+    unsigned halfmove_clock = 0;
+    unsigned fullmove_number = 1;
+
+    Bitboard occupancy(Color side) const {
+        const int first = side == Color::White ? 0 : 6;
+        Bitboard result = 0;
+        for (int i = first; i < first + 6; ++i) result |= pieces[i];
+        return result;
+    }
+
     static Position starting() {
         Position position;
+        position.castling = WhiteKingSide | WhiteQueenSide | BlackKingSide | BlackQueenSide;
         constexpr std::string_view white_back_rank = "RNBQKBNR";
         constexpr std::string_view black_back_rank = "rnbqkbnr";
 
@@ -64,6 +95,63 @@ struct Position {
     }
 };
 
+bool parse_counter(std::string_view field, unsigned& value) {
+    const char* end = field.data() + field.size();
+    const auto result = std::from_chars(field.data(), end, value);
+    return result.ec == std::errc{} && result.ptr == end;
+}
+
+std::optional<Position> parse_fen(const std::string& fen) {
+    std::istringstream input(fen);
+    std::string board, turn, rights, target, halfmove, fullmove, extra;
+    if (!(input >> board >> turn >> rights >> target >> halfmove >> fullmove) || input >> extra)
+        return std::nullopt;
+
+    Position position;
+    int rank = 7;
+    int file = 0;
+    bool previous_digit = false;
+    for (char c : board) {
+        if (c == '/') {
+            if (file != 8 || rank == 0) return std::nullopt;
+            --rank;
+            file = 0;
+        } else if (c >= '1' && c <= '8') {
+            file += c - '0';
+            if (previous_digit || file > 8) return std::nullopt;
+        } else {
+            const auto piece = Position::symbols.find(c);
+            if (piece == std::string_view::npos || file >= 8) return std::nullopt;
+            position.pieces[piece] |= square_mask(file, rank);
+            ++file;
+        }
+        previous_digit = c >= '1' && c <= '8';
+    }
+    if (rank != 0 || file != 8) return std::nullopt;
+    if (turn == "b") position.turn = Color::Black;
+    else if (turn != "w") return std::nullopt;
+
+    constexpr std::string_view flags = "KQkq";
+    if (rights != "-") {
+        for (char c : rights) {
+            const auto index = flags.find(c);
+            if (index == std::string_view::npos) return std::nullopt;
+            const unsigned bit = 1u << index;
+            if (position.castling & bit) return std::nullopt;
+            position.castling |= bit;
+        }
+    }
+    if (target != "-") {
+        position.en_passant = parse_square(target);
+        const char expected_rank = position.turn == Color::White ? '6' : '3';
+        if (!position.en_passant || target[1] != expected_rank) return std::nullopt;
+    }
+    if (!parse_counter(halfmove, position.halfmove_clock) ||
+        !parse_counter(fullmove, position.fullmove_number) || position.fullmove_number == 0)
+        return std::nullopt;
+    return position;
+}
+
 Bitboard knight_attacks(int file, int rank) {
     Bitboard attacks = 0;
 
@@ -82,9 +170,17 @@ Bitboard knight_attacks(int file, int rank) {
 }
 
 int main(int argc, char* argv[]) {
-    if (argc > 1) {
+    Position position;
+    if (argc == 3 && std::string_view(argv[1]) == "--fen") {
+        const auto parsed = parse_fen(argv[2]);
+        if (!parsed) {
+            std::cerr << "Invalid FEN.\n";
+            return 1;
+        }
+        position = *parsed;
+    } else if (argc > 1) {
         if (argc != 2) {
-            std::cerr << "Usage: chess [square]\n";
+            std::cerr << "Usage: chess [square | --fen \"position\"]\n";
             return 1;
         }
         const auto from = parse_square(argv[1]);
@@ -94,9 +190,9 @@ int main(int argc, char* argv[]) {
         }
         print_bitboard(knight_attacks(*from % 8, *from / 8));
         return 0;
+    } else {
+        position = Position::starting();
     }
-
-    const Position position = Position::starting();
     for (int rank = 7; rank >= 0; --rank) {
         std::cout << rank + 1;
         for (int file = 0; file < 8; ++file) {
