@@ -66,3 +66,58 @@ std::optional<Position> parse_fen(const std::string& fen) {
         return std::nullopt;
     return position;
 }
+
+namespace {
+unsigned rights_lost(char piece, int location) {
+    switch (piece) {
+        case 'K': return WhiteKingSide | WhiteQueenSide;
+        case 'k': return BlackKingSide | BlackQueenSide;
+        case 'R':
+            if (location == square(0, 0)) return WhiteQueenSide;
+            if (location == square(7, 0)) return WhiteKingSide;
+            break;
+        case 'r':
+            if (location == square(0, 7)) return BlackQueenSide;
+            if (location == square(7, 7)) return BlackKingSide;
+            break;
+    }
+    return 0;
+}
+Color opposite(Color side) {
+    return side == Color::White ? Color::Black : Color::White;
+}
+}
+
+Undo make_move(Position& pos, Move move) {
+    const char moving = pos.piece_at(move.from % 8, move.from / 8);
+    const char captured = pos.piece_at(move.to % 8, move.to / 8);
+    const Undo undo{moving, captured, move.to, pos.castling, pos.en_passant,
+                    pos.halfmove_clock, pos.fullmove_number};
+    auto& pieces = pos.pieces[Position::symbols.find(moving)];
+    pieces &= ~(Bitboard{1} << move.from);
+    pieces |= Bitboard{1} << move.to;
+    if (captured != '.')
+        pos.pieces[Position::symbols.find(captured)] &= ~(Bitboard{1} << move.to);
+
+    pos.castling &= ~(rights_lost(moving, move.from) | rights_lost(captured, move.to));
+    pos.en_passant.reset();
+    if (move.kind == MoveKind::DoublePush) pos.en_passant = (move.from + move.to) / 2;
+    if (moving == 'P' || moving == 'p' || captured != '.') pos.halfmove_clock = 0;
+    else ++pos.halfmove_clock;
+    if (pos.turn == Color::Black) ++pos.fullmove_number;
+    pos.turn = opposite(pos.turn);
+    return undo;
+}
+
+void unmake_move(Position& pos, Move move, const Undo& undo) {
+    auto& pieces = pos.pieces[Position::symbols.find(undo.moving_piece)];
+    pieces &= ~(Bitboard{1} << move.to);
+    pieces |= Bitboard{1} << move.from;
+    if (undo.captured_piece != '.')
+        pos.pieces[Position::symbols.find(undo.captured_piece)] |= Bitboard{1} << undo.captured_square;
+    pos.castling = undo.castling;
+    pos.en_passant = undo.en_passant;
+    pos.halfmove_clock = undo.halfmove_clock;
+    pos.fullmove_number = undo.fullmove_number;
+    pos.turn = opposite(pos.turn);
+}

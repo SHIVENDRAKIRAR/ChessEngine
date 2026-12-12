@@ -75,3 +75,17 @@ struct Position {
 
 std::optional<int> parse_square(std::string_view name);
 std::optional<Position> parse_fen(const std::string& fen);
+
+struct Undo {
+    char moving_piece;
+    char captured_piece;
+    int captured_square;
+    unsigned castling;
+    std::optional<int> en_passant;
+    unsigned halfmove_clock;
+    unsigned fullmove_number;
+};
+
+// Use moves returned by ordinary_moves. Undo them in reverse order.
+Undo make_move(Position& position, Move move);
+void unmake_move(Position& position, Move move, const Undo& undo);
