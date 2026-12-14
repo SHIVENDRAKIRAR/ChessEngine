@@ -8,7 +8,7 @@ engine = Path(sys.argv[1]).resolve()
 
 
 def check(fen, expected):
-    output = subprocess.check_output([engine, "--moves", "--fen", fen], text=True)
+    output = subprocess.check_output([engine, "--ordinary-moves", "--fen", fen], text=True)
     actual = sorted(output.splitlines())
     assert actual == sorted(expected), (fen, actual, sorted(expected))
 
@@ -84,5 +84,5 @@ for _ in range(100):
     for white in (True, False):
         verify(board, white)
 
-assert len(subprocess.check_output([engine, "--moves"], text=True).splitlines()) == 20
+assert len(subprocess.check_output([engine, "--ordinary-moves"], text=True).splitlines()) == 20
 print("All ordinary move checks passed.")

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChessEngine Board</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #181b20; color: #f4f1e9; font: 16px system-ui, sans-serif; }
+main { width: min(94vw, 940px); margin: 2rem auto; }
+h1 { margin: 0 0 .35rem; }
+p { margin: 0 0 1rem; color: #cccbd0; }
+.layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(200px, 1fr); gap: 1rem; }
+#board { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; align-self: start; }
+button, input { font: inherit; }
+.square { border: 0; border-radius: 0; padding: 0; position: relative; cursor: pointer; color: #161616; background: #ede2c6; display: grid; place-items: center; }
+.square.dark { background: #799685; }
+.square.selected { box-shadow: inset 0 0 0 4px #f2bb54; }
+.square.target::after { content: ''; position: absolute; width: 22%; aspect-ratio: 1; background: #182e2690; border-radius: 50%; pointer-events: none; }
+.square.target.occupied::after { width: 88%; background: transparent; border: 3px solid #183e2ab0; }
+.square:focus-visible { outline: 3px solid #296be1; outline-offset: -3px; z-index: 1; }
+.piece { font: clamp(22px, 7vw, 55px) 'Segoe UI Symbol', sans-serif; line-height: 1; }
+.piece.white { color: #fff9ed; text-shadow: 0 1px 2px #191919, 0 0 2px #191919; }
+.coord { position: absolute; font-size: clamp(8px, 1.8vw, 12px); left: 3px; bottom: 2px; }
+aside { background: #24282e; border-radius: 8px; padding: 1rem; }
+label { display: block; margin-bottom: .35rem; }
+input { width: 100%; padding: .55rem; }
+.controls { display: flex; gap: .5rem; margin: .6rem 0 1rem; flex-wrap: wrap; }
+.action, .move { background: #39434a; color: #fff; border: 1px solid #677377; border-radius: 4px; padding: .4rem .6rem; cursor: pointer; }
+#moves { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 240px; overflow: auto; }
+#status { font-weight: 600; }
+dialog { color: #f4f1e9; background: #24282e; border: 1px solid #677377; border-radius: 8px; }
+@media (max-width: 680px) { .layout { grid-template-columns: 1fr; } }
+#board {grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));width:100%;border-radius:6px;overflow:hidden}
+.square {min-height:0;min-width:0}
+.square.last {background:#d6cf85}.square.dark.last {background:#a4b465}
+.square.check {background:radial-gradient(#ef5d58,#ab5958)}
+.square svg {width:78%;height:78%;fill:#29323a;stroke:#111d24;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.square svg.white {fill:#fffae8;stroke:#37404a}
+.frame {display:grid;grid-template-columns:1.2em 1fr;grid-template-rows:auto 1.4em}
+#ranks,#files {display:grid;text-align:center;align-items:center;color:#bdc7c2;font:12px system-ui}
+#ranks {grid-template-rows:repeat(8,1fr)} #files {grid-column:2;grid-template-columns:repeat(8,1fr)}
+aside {align-self:start;padding:1.2rem} aside h2 {font-size:1rem} details {margin:1rem 0} summary {cursor:pointer}
+#history {max-height:10rem;overflow:auto;color:#e9e5d8;font:15px/1.7 monospace;white-space:pre-wrap}
+button:disabled {opacity:.4} button:hover:not(:disabled) {filter:brightness(1.07)}
+</style>
+<main>
+<h1>ChessEngine</h1>
+<p id="status" role="status">Loading position…</p>
+<div class="layout">
+<div class="frame"><div id="ranks"></div><div id="board" aria-label="Chess board"></div><div id="files"></div></div>
+<aside>
+<div class="controls"><button class="action" id="flip">Flip board</button><button class="action" id="undo">Undo</button><button class="action" id="reset">Reset</button></div>
+<h2>Move history</h2><div id="history"></div>
+<details><summary>Load a position</summary><form id="position">
+<label for="fen">Position (FEN)</label>
+<input id="fen" spellcheck="false" autocomplete="off" required>
+<div class="controls">
+<button class="action">Load</button>
+
+</div>
+</form></details>
+<p id="move-label"></p>
+<div id="moves"></div>
+</aside>
+</div>
+</main>
+<dialog id="promotion"><form method="dialog"><p>Choose a promotion</p><div class="controls" id="choices"></div><button class="action">Cancel</button></form></dialog>
+<script>
+const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const files = 'abcdefgh';
+// Original local SVG silhouettes share one coordinate system.
+const shapes = {
+ p:'M20 46Q26 40 27 31C16 23 22 12 32 12S48 23 37 31Q38 40 44 46Z',
+ r:'M18 14H25V20H29V14H35V20H39V14H46V26L41 30V45H23V30L18 26Z',
+ n:'M17 46Q35 37 33 26L23 32L15 28L26 16L31 14L33 7L38 14L43 12Q52 28 44 46ZM28 22L30 21',
+ b:'M20 45Q29 38 26 34Q16 25 28 16L32 9L36 15L30 24L33 27L39 18Q49 30 39 35L44 45Z',
+ q:'M16 21L25 29L24 15L32 26L40 15L39 29L49 21L43 44H22Z',
+ k:'M28 8H36V14H42V20H36V25Q49 19 46 31L40 45H24L18 31Q15 19 28 25V20H22V14H28Z'
+};
+let flipped=false, checked=false;
+const trail=[];
+function pieceSvg(piece,white) {
+ const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 64 64'); svg.setAttribute('aria-hidden','true');
+ if(white) svg.classList.add('white');
+ for(const d of [shapes[piece.toLowerCase()],'M21 45H43L48 51V54H16V51Z']){
+   const path=document.createElementNS(ns,'path'); path.setAttribute('d',d); svg.append(path);
+ }
+ return svg;
+}
+const names = {k:'king', q:'queen', r:'rook', b:'bishop', n:'knight', p:'pawn'};
+const get = id => document.getElementById(id);
+let current = start, moves = [], selected = '', busy = false;
+function draw() {
+    const targets = moves.filter(move => move.startsWith(selected));
+    const visible = selected ? targets : moves;
+    const rows = current.split(' ')[0].split('/').map(row => row.replace(/[1-8]/g, n => '.'.repeat(Number(n))));
+    const board = get('board');
+    board.replaceChildren();
+    const last=trail.at(-1)?.move || '';
+    const side=current.split(' ')[1];
+    for(const [id,labels] of [['files',files],['ranks','87654321']]){
+        get(id).replaceChildren(...[...(flipped ? [...labels].reverse() : labels)].map(x=>{
+            const label=document.createElement('span'); label.textContent=x; return label;
+        }));
+    }
+    get('undo').disabled=!trail.length;
+    get('history').textContent=trail.map(({fen,move})=>{
+        const fields=fen.split(' ');
+        return fields[5]+(fields[1]==='w'?'. ':'... ')+move;
+    }).join('  ') || 'No moves yet';
+    rows.forEach((row, rank) => [...row].forEach((piece, file) => {
+        const square = files[file] + (8 - rank);
+        const button = document.createElement('button');
+        button.className = 'square' + ((rank + file) % 2 ? ' dark' : '') +
+            (square === selected ? ' selected' : '') +
+            (selected && targets.some(move => move.slice(2, 4) === square) ? ' target' : '') +
+            (piece !== '.' ? ' occupied' : '');
+        button.style.order=flipped ? 63-rank*8-file : rank*8+file;
+        if(last && [last.slice(0,2),last.slice(2,4)].includes(square)) button.classList.add('last');
+        if(checked && piece===(side==='w'?'K':'k')) button.classList.add('check');
+        const white = piece === piece.toUpperCase();
+        button.setAttribute('aria-label', square + (piece === '.' ? '' : ' ' + (white ? 'white ' : 'black ') + names[piece.toLowerCase()]));
+        if (piece !== '.') {
+            button.append(pieceSvg(piece,white));
+        }
+        button.onclick = () => pick(square);
+        board.append(button);
+    }));
+    get('move-label').textContent = (selected ? selected + ' · ' : '') + visible.length + ' legal moves';
+    get('moves').replaceChildren(...visible.map(move => {
+        const button = document.createElement('button');
+        button.className = 'move';
+        button.textContent = move;
+        button.onclick = () => update(current, move);
+        return button;
+    }));
+}
+function pick(square) {
+    if (busy) return;
+    const choices = selected ? moves.filter(move => move.slice(0, 4) === selected + square) : [];
+    if (choices.length === 1) return update(current, choices[0]);
+    if (choices.length > 1) {
+        get('choices').replaceChildren(...choices.map(move => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'action';
+            button.textContent = names[move[4]];
+            button.onclick = () => { get('promotion').close(); update(current, move); };
+            return button;
+        }));
+        return get('promotion').showModal();
+    }
+    selected = selected === square || !moves.some(move => move.startsWith(square)) ? '' : square;
+    draw();
+}
+async function update(fen, move = '', undo = false) {
+    if (busy) return;
+    busy = true;
+    try {
+        const response = await fetch('/moves?' + new URLSearchParams({fen, move}));
+        if (!response.ok) throw new Error(await response.text());
+        const data = await response.json();
+        if(move) trail.push({fen:current,move});
+        else if(undo) trail.pop();
+        else trail.length=0;
+        checked=data.check;
+        current = data.fen;
+        moves = data.moves;
+        selected = '';
+        get('fen').value = current;
+        const side = current.split(' ')[1] === 'w' ? 'White' : 'Black';
+        get('status').textContent = moves.length ? side + (checked ? ' in check' : ' to move') : (checked ? 'Checkmate · '+side+' loses' : 'Stalemate');
+        draw();
+    } catch (error) {
+        get('status').textContent = error.message;
+    } finally {
+        busy = false;
+    }
+}
+get('position').onsubmit = event => { event.preventDefault(); update(get('fen').value.trim()); };
+get('flip').onclick=()=>{flipped=!flipped;draw()};
+get('undo').onclick=()=>{if(trail.length) update(trail.at(-1).fen,'',true)};
+get('reset').onclick = () => update(start);
+update(start);
+</script>
+</html>
