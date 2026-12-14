@@ -90,3 +90,34 @@ std::vector<Move> ordinary_moves(const Position& position) {
     }
     return moves;
 }
+
+bool is_square_attacked(const Position& pos, int target, Color attacker) {
+    const bool white = attacker == Color::White;
+    const auto pieces = [&](char symbol) {
+        return pos.pieces[Position::symbols.find(symbol) + (white ? 0 : 6)];
+    };
+    const int pawn_rank = target / 8 + (white ? -1 : 1);
+    for (int file : {target % 8 - 1, target % 8 + 1}) {
+        if (on_board(file, pawn_rank) && (pieces('P') & square_mask(file, pawn_rank))) return true;
+    }
+    if ((knights[target] & pieces('N')) || (kings[target] & pieces('K'))) return true;
+    const auto occupied = pos.occupancy(Color::White) | pos.occupancy(Color::Black);
+    return (sliding_attacks(target, 'R', occupied) & (pieces('R') | pieces('Q'))) ||
+           (sliding_attacks(target, 'B', occupied) & (pieces('B') | pieces('Q')));
+}
+
+std::vector<Move> legal_moves(Position position) {
+    const auto king = position.pieces[Position::symbols.find(position.turn == Color::White ? 'K' : 'k')];
+    if (!king || (king & (king - 1))) return {};
+    int original_square = 0;
+    while (!(king & (Bitboard{1} << original_square))) ++original_square;
+
+    std::vector<Move> legal;
+    for (Move move : ordinary_moves(position)) {
+        const int king_square = move.from == original_square ? move.to : original_square;
+        const Undo undo = make_move(position, move);
+        if (!is_square_attacked(position, king_square, position.turn)) legal.push_back(move);
+        unmake_move(position, move, undo);
+    }
+    return legal;
+}
