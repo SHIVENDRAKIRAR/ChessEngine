@@ -86,18 +86,34 @@ unsigned rights_lost(char piece, int location) {
 Color opposite(Color side) {
     return side == Color::White ? Color::Black : Color::White;
 }
+
+char arrival_piece(char moving, Promotion promotion) {
+    if (promotion == Promotion::None) return moving;
+    const char symbol = promotion_symbol(promotion);
+    return moving == 'P' ? static_cast<char>(symbol - 'a' + 'A') : symbol;
+}
+
+void toggle_castling_rook(Position& pos, Move move, char king) {
+    const int rank = move.from / 8;
+    const bool kingside = move.to > move.from;
+    pos.pieces[Position::symbols.find(king == 'K' ? 'R' : 'r')] ^=
+        square_mask(kingside ? 7 : 0, rank) | square_mask(kingside ? 5 : 3, rank);
+}
 }
 
 Undo make_move(Position& pos, Move move) {
     const char moving = pos.piece_at(move.from % 8, move.from / 8);
-    const char captured = pos.piece_at(move.to % 8, move.to / 8);
-    const Undo undo{moving, captured, move.to, pos.castling, pos.en_passant,
+    const int capture_square = move.kind == MoveKind::EnPassant
+        ? square(move.to % 8, move.from / 8) : move.to;
+    const char captured = pos.piece_at(capture_square % 8, capture_square / 8);
+    const Undo undo{moving, captured, capture_square, pos.castling, pos.en_passant,
                     pos.halfmove_clock, pos.fullmove_number};
     auto& pieces = pos.pieces[Position::symbols.find(moving)];
     pieces &= ~(Bitboard{1} << move.from);
-    pieces |= Bitboard{1} << move.to;
+    pos.pieces[Position::symbols.find(arrival_piece(moving, move.promotion))] |= Bitboard{1} << move.to;
+    if (move.kind == MoveKind::Castle) toggle_castling_rook(pos, move, moving);
     if (captured != '.')
-        pos.pieces[Position::symbols.find(captured)] &= ~(Bitboard{1} << move.to);
+        pos.pieces[Position::symbols.find(captured)] &= ~(Bitboard{1} << capture_square);
 
     pos.castling &= ~(rights_lost(moving, move.from) | rights_lost(captured, move.to));
     pos.en_passant.reset();
@@ -111,7 +127,8 @@ Undo make_move(Position& pos, Move move) {
 
 void unmake_move(Position& pos, Move move, const Undo& undo) {
     auto& pieces = pos.pieces[Position::symbols.find(undo.moving_piece)];
-    pieces &= ~(Bitboard{1} << move.to);
+    pos.pieces[Position::symbols.find(arrival_piece(undo.moving_piece, move.promotion))] &= ~(Bitboard{1} << move.to);
+    if (move.kind == MoveKind::Castle) toggle_castling_rook(pos, move, undo.moving_piece);
     pieces |= Bitboard{1} << move.from;
     if (undo.captured_piece != '.')
         pos.pieces[Position::symbols.find(undo.captured_piece)] |= Bitboard{1} << undo.captured_square;

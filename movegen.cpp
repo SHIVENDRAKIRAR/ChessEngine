@@ -42,7 +42,7 @@ Bitboard sliding_attacks(int from, char piece, Bitboard occupied) {
 
 void pawn_moves(std::vector<Move>& moves, int from, Color turn, Bitboard occupied, Bitboard enemies) {
     const int file = from % 8, rank = from / 8;
-    // Back-rank arrivals require a promotion, handled in the special-moves milestone.
+    // Promotions are generated separately from ordinary moves.
     if (rank == 0 || rank == 7) return;
     const int step = turn == Color::White ? 1 : -1;
     const int next = rank + step;
@@ -112,8 +112,51 @@ std::vector<Move> legal_moves(Position position) {
     int original_square = 0;
     while (!(king & (Bitboard{1} << original_square))) ++original_square;
 
+    auto candidates = ordinary_moves(position);
+    const bool white = position.turn == Color::White;
+    const Color enemy = white ? Color::Black : Color::White;
+    const int home = white ? 0 : 7;
+    const int last = 7 - home;
+    const int pawn_rank = white ? 6 : 1;
+    const char pawn = white ? 'P' : 'p';
+    const auto enemy_targets = position.occupancy(enemy) &
+        ~position.pieces[Position::symbols.find(white ? 'k' : 'K')];
+    for (int file = 0; file < 8; ++file) {
+        if (position.piece_at(file, pawn_rank) != pawn) continue;
+        for (int dest : {file - 1, file, file + 1}) {
+            if (!on_board(dest, last)) continue;
+            if (dest == file ? position.piece_at(dest, last) != '.'
+                             : !(enemy_targets & square_mask(dest, last))) continue;
+            for (Promotion p : {Promotion::Knight, Promotion::Bishop, Promotion::Rook, Promotion::Queen})
+                candidates.push_back({square(file, pawn_rank), square(dest, last), p});
+        }
+    }
+    if (position.en_passant) {
+        const int to = *position.en_passant;
+        const int file = to % 8, rank = white ? 4 : 3;
+        if (position.piece_at(file, to / 8) == '.' &&
+            position.piece_at(file, rank) == (white ? 'p' : 'P')) {
+            for (int from : {file - 1, file + 1})
+                if (on_board(from, rank) && position.piece_at(from, rank) == pawn)
+                    candidates.push_back({square(from, rank), to, Promotion::None, MoveKind::EnPassant});
+        }
+    }
+    if (original_square == square(4, home) && position.castling &&
+        !is_square_attacked(position, original_square, enemy)) {
+        for (bool kingside : {true, false}) {
+            const unsigned right = kingside ? (white ? WhiteKingSide : BlackKingSide)
+                                           : (white ? WhiteQueenSide : BlackQueenSide);
+            const int transit = kingside ? 5 : 3, dest = kingside ? 6 : 2;
+            if ((position.castling & right) &&
+                position.piece_at(kingside ? 7 : 0, home) == (white ? 'R' : 'r') &&
+                position.piece_at(transit, home) == '.' && position.piece_at(dest, home) == '.' &&
+                (kingside || position.piece_at(1, home) == '.') &&
+                !is_square_attacked(position, square(transit, home), enemy))
+                candidates.push_back({original_square, square(dest, home), Promotion::None, MoveKind::Castle});
+        }
+    }
     std::vector<Move> legal;
-    for (Move move : ordinary_moves(position)) {
+    for (Move move : candidates) {
         const int king_square = move.from == original_square ? move.to : original_square;
         const Undo undo = make_move(position, move);
         if (!is_square_attacked(position, king_square, position.turn)) legal.push_back(move);

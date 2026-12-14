@@ -86,6 +86,10 @@ struct Undo {
     unsigned fullmove_number;
 };
 
-// Use moves returned by ordinary_moves. Undo them in reverse order.
+constexpr char promotion_symbol(Promotion promotion) {
+    return " nbrq"[static_cast<int>(promotion)];
+}
+
+// Apply generated moves and undo them in reverse order.
 Undo make_move(Position& position, Move move);
 void unmake_move(Position& position, Move move, const Undo& undo);

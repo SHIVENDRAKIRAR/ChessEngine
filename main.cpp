@@ -44,7 +44,9 @@ int main(int argc, char* argv[]) {
     if (list_moves) {
         for (const Move& move : legal_moves(position)) {
             std::cout << char('a' + move.from % 8) << char('1' + move.from / 8)
-                      << char('a' + move.to % 8) << char('1' + move.to / 8) << '\n';
+                      << char('a' + move.to % 8) << char('1' + move.to / 8);
+            if (move.promotion != Promotion::None) std::cout << promotion_symbol(move.promotion);
+            std::cout << '\n';
         }
         return 0;
     }
