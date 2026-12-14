@@ -117,6 +117,11 @@ try {
                         $fen -match '^[PNBRQKpnbrqk1-8/]+ [wb] [KQkq-]+ (-|[a-h][36]) [0-9]+ [0-9]+\z' -and
                         (!$move -or $move -cmatch '^[a-h][1-8][a-h][1-8][nbrq]?\z')) {
                         $state = Get-BoardState $fen $move
+                        if ($state -and $query['analyze'] -eq '1' -and $state.moves.Count) {
+                            $answer = & $engine --best 2 --fen $state.fen
+                            if ($LASTEXITCODE) { throw 'Search failed' }
+                            $state.best = ($answer -split ' ')[0]
+                        }
                         if ($state) {
                             $status = '200 OK'
                             $kind = 'application/json'

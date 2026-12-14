@@ -1,4 +1,5 @@
 #include "movegen.hpp"
+#include "search.hpp"
 #include <iostream>
 #include <charconv>
 
@@ -65,6 +66,47 @@ void print_bitboard(Bitboard mask) {
 }
 
 int main(int argc, char* argv[]) {
+    if (argc >= 2 && (std::string_view(argv[1]) == "--best" || std::string_view(argv[1]) == "--play")) {
+        if ((argc != 3 && !(argc == 5 && std::string_view(argv[3]) == "--fen")) ||
+            std::string_view(argv[2]).size() != 1 || argv[2][0] < '1' || argv[2][0] > '4') {
+            std::cerr << "Usage: chess --best|--play depth(1-4) [--fen \"position\"]\n";
+            return 1;
+        }
+        auto pos = argc == 5 ? parse_fen(argv[4]) : std::optional<Position>(Position::starting());
+        if (!pos) return 1;
+        for (char symbol : {'K','k'}) {
+            auto king = pos->pieces[Position::symbols.find(symbol)];
+            if (!king || (king & (king - 1))) return 1;
+        }
+        int depth = argv[2][0] - '0';
+        if (std::string_view(argv[1]) == "--best") {
+            auto result = negamax(*pos, depth);
+            std::cout << (result.best ? move_text(*result.best) : "none") << ' ' << result.score << '\n';
+            return 0;
+        }
+        while (true) {
+            auto candidates = legal_moves(*pos);
+            if (candidates.empty()) break;
+            std::cout << "Your move (e2e4, e7e8q, or quit): " << std::flush;
+            std::string text;
+            if (!(std::cin >> text) || text == "quit") return 0;
+            bool played = false;
+            for (Move move : candidates) {
+                if (move_text(move) == text) {
+                    make_move(*pos, move);
+                    played = true;
+                    break;
+                }
+            }
+            if (!played) { std::cout << "Illegal move.\n"; continue; }
+            auto reply = negamax(*pos, depth);
+            if (!reply.best) break;
+            std::cout << "Engine: " << move_text(*reply.best) << '\n';
+            make_move(*pos, *reply.best);
+        }
+        std::cout << (in_check(*pos) ? "Checkmate" : "Stalemate") << '\n';
+        return 0;
+    }
     if (argc >= 2 && (std::string_view(argv[1]) == "--perft" || std::string_view(argv[1]) == "--divide")) {
         if (argc != 3 && !(argc == 5 && std::string_view(argv[3]) == "--fen")) {
             std::cerr << "Usage: chess --perft|--divide depth [--fen \"position\"]\n";
@@ -101,11 +143,7 @@ int main(int argc, char* argv[]) {
             auto bits = pos->pieces[Position::symbols.find(king)];
             if (!bits || (bits & (bits - 1))) return 1;
         }
-        bool white = pos->turn == Color::White;
-        auto king = pos->pieces[Position::symbols.find(white ? 'K' : 'k')];
-        int square = 0;
-        while (!(king & (Bitboard{1} << square))) ++square;
-        std::cout << (is_square_attacked(*pos, square, white ? Color::Black : Color::White) ? "check" : "safe");
+        std::cout << (in_check(*pos) ? "check" : "safe");
         return 0;
     }
     if (argc == 5 && std::string_view(argv[1]) == "--play-move" &&

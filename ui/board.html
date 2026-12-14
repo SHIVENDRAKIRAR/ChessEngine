@@ -43,12 +43,20 @@ aside {align-self:start;padding:1.2rem} aside h2 {font-size:1rem} details {margi
 #history {max-height:10rem;overflow:auto;color:#e9e5d8;font:15px/1.7 monospace;white-space:pre-wrap}
 button:disabled {opacity:.4} button:hover:not(:disabled) {filter:brightness(1.07)}
 </style>
+<style>
+#board {position:relative}
+#arrow {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#auto {width:auto}
+</style>
 <main>
 <h1>ChessEngine</h1>
 <p id="status" role="status">Loading position…</p>
 <div class="layout">
 <div class="frame"><div id="ranks"></div><div id="board" aria-label="Chess board"></div><div id="files"></div></div>
 <aside>
+<button id="hint" class="action">Show best move</button>
+<label><input type="checkbox" id="auto"> Engine replies after my move</label>
+<p id="advice" role="status"></p>
 <div class="controls"><button class="action" id="flip">Flip board</button><button class="action" id="undo">Undo</button><button class="action" id="reset">Reset</button></div>
 <h2>Move history</h2><div id="history"></div>
 <details><summary>Load a position</summary><form id="position">
@@ -78,6 +86,21 @@ const shapes = {
  k:'M28 8H36V14H42V20H36V25Q49 19 46 31L40 45H24L18 31Q15 19 28 25V20H22V14H28Z'
 };
 let flipped=false, checked=false;
+let suggested='';
+function drawArrow(board) {
+    if (!suggested) return;
+    const center = (file,rank) => {
+        const x=files.indexOf(file)+0.5, y=8.5-Number(rank);
+        return flipped ? [8-x,8-y] : [x,y];
+    };
+    const [x,y]=center(suggested[0],suggested[1]);
+    const [u,v]=center(suggested[2],suggested[3]);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.id='arrow'; svg.setAttribute('viewBox','0 0 8 8');
+    const angle=Math.atan2(v-y,u-x)*180/Math.PI;
+    svg.innerHTML='<g fill="#af5523" stroke="#af5523" opacity=".88"><line stroke-width=".13" x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'"/><path stroke="none" transform="translate('+u+' '+v+') rotate('+angle+')" d="M.13 0 L-.43 -.24 L-.43 .24Z"/></g>';
+    board.append(svg);
+}
 const trail=[];
 function pieceSvg(piece,white) {
  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
@@ -127,6 +150,8 @@ function draw() {
         button.onclick = () => pick(square);
         board.append(button);
     }));
+    drawArrow(board);
+    get('hint').disabled=!moves.length;
     get('move-label').textContent = (selected ? selected + ' · ' : '') + visible.length + ' legal moves';
     get('moves').replaceChildren(...visible.map(move => {
         const button = document.createElement('button');
@@ -154,11 +179,12 @@ function pick(square) {
     selected = selected === square || !moves.some(move => move.startsWith(square)) ? '' : square;
     draw();
 }
-async function update(fen, move = '', undo = false) {
+async function update(fen, move = '', undo = false, engineMove = false) {
     if (busy) return;
     busy = true;
     try {
-        const response = await fetch('/moves?' + new URLSearchParams({fen, move}));
+        const autoReply = move && !engineMove && get('auto').checked;
+        const response = await fetch('/moves?' + new URLSearchParams({fen, move, analyze:autoReply?'1':'0'}));
         if (!response.ok) throw new Error(await response.text());
         const data = await response.json();
         if(move) trail.push({fen:current,move});
@@ -168,16 +194,34 @@ async function update(fen, move = '', undo = false) {
         current = data.fen;
         moves = data.moves;
         selected = '';
+        suggested = '';
+        get('advice').textContent='';
         get('fen').value = current;
         const side = current.split(' ')[1] === 'w' ? 'White' : 'Black';
         get('status').textContent = moves.length ? side + (checked ? ' in check' : ' to move') : (checked ? 'Checkmate · '+side+' loses' : 'Stalemate');
         draw();
+        if (autoReply && data.best) {
+            busy=false;
+            await update(current,data.best,false,true);
+        }
     } catch (error) {
         get('status').textContent = error.message;
     } finally {
         busy = false;
     }
 }
+get('hint').onclick=async()=>{
+    if(busy || !moves.length) return;
+    busy=true;
+    try {
+        const response=await fetch('/moves?'+new URLSearchParams({fen:current,analyze:'1'}));
+        if(!response.ok) throw Error('Search failed');
+        suggested=(await response.json()).best;
+        get('advice').textContent='Depth 2 recommendation: '+suggested;
+        draw();
+    } catch(error) { get('advice').textContent=error.message; }
+    finally { busy=false; }
+};
 get('position').onsubmit = event => { event.preventDefault(); update(get('fen').value.trim()); };
 get('flip').onclick=()=>{flipped=!flipped;draw()};
 get('undo').onclick=()=>{if(trail.length) update(trail.at(-1).fen,'',true)};
