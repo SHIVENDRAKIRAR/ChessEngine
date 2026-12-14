@@ -1,5 +1,19 @@
 #include "movegen.hpp"
 #include <iostream>
+#include <charconv>
+
+std::uint64_t perft(Position& position, unsigned depth) {
+    if (depth == 0) return 1;
+    const auto moves = legal_moves(position);
+    if (depth == 1) return moves.size();
+    std::uint64_t total = 0;
+    for (Move move : moves) {
+        const Undo undo = make_move(position, move);
+        total += perft(position, depth - 1);
+        unmake_move(position, move, undo);
+    }
+    return total;
+}
 
 std::string move_text(Move move) {
     std::string text{char('a' + move.from % 8), char('1' + move.from / 8),
@@ -51,6 +65,35 @@ void print_bitboard(Bitboard mask) {
 }
 
 int main(int argc, char* argv[]) {
+    if (argc >= 2 && (std::string_view(argv[1]) == "--perft" || std::string_view(argv[1]) == "--divide")) {
+        if (argc != 3 && !(argc == 5 && std::string_view(argv[3]) == "--fen")) {
+            std::cerr << "Usage: chess --perft|--divide depth [--fen \"position\"]\n";
+            return 1;
+        }
+        const std::string_view arg = argv[2];
+        unsigned depth = 0;
+        auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), depth);
+        if (parsed.ec != std::errc{} || parsed.ptr != arg.data() + arg.size()) {
+            std::cerr << "Expected a nonnegative integer depth.\n";
+            return 1;
+        }
+        auto position = argc == 5 ? parse_fen(argv[4]) : std::optional<Position>(Position::starting());
+        if (!position) { std::cerr << "Invalid FEN.\n"; return 1; }
+        if (std::string_view(argv[1]) == "--perft" || depth == 0) {
+            std::cout << perft(*position, depth) << '\n';
+        } else {
+            std::uint64_t total = 0;
+            for (Move move : legal_moves(*position)) {
+                const Undo undo = make_move(*position, move);
+                const auto leaves = perft(*position, depth - 1);
+                unmake_move(*position, move, undo);
+                std::cout << move_text(move) << ' ' << leaves << '\n';
+                total += leaves;
+            }
+            std::cout << "Total " << total << '\n';
+        }
+        return 0;
+    }
     if (argc == 3 && std::string_view(argv[1]) == "--status") {
         auto pos = parse_fen(argv[2]);
         if (!pos) return 1;
