@@ -4,7 +4,9 @@
 struct SearchResult {
     int score;
     std::optional<Move> best;
+    std::uint64_t nodes = 1;
 };
 
 bool in_check(const Position& position);
-SearchResult negamax(Position& position, int depth, int ply = 0);
+enum class SearchMode { Plain, AlphaBeta };
+SearchResult negamax(Position& position, int depth, SearchMode mode = SearchMode::AlphaBeta);

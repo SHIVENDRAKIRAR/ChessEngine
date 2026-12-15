@@ -19,16 +19,29 @@ static int material(const Position& pos) {
     return pos.turn == Color::White ? score : -score;
 }
 
-SearchResult negamax(Position& position, int depth, int ply) {
+static SearchResult search(Position& position, int depth, int ply, int alpha, int beta, SearchMode mode) {
     const auto moves = legal_moves(position);
     if (moves.empty()) return {in_check(position) ? -100000 + ply : 0, {}};
     if (depth == 0) return {material(position), {}};
     SearchResult best{-100001, {}};
     for (Move move : moves) {
         const Undo undo = make_move(position, move);
-        const int score = -negamax(position, depth - 1, ply + 1).score;
+        const auto child = search(position, depth - 1, ply + 1, -beta, -alpha, mode);
         unmake_move(position, move, undo);
-        if (score > best.score) best = {score, move};
+        best.nodes += child.nodes;
+        const int score = -child.score;
+        if (score > best.score) {
+            best.score = score;
+            best.best = move;
+        }
+        if (mode == SearchMode::AlphaBeta) {
+            if (score >= beta) break;
+            if (score > alpha) alpha = score;
+        }
     }
     return best;
+}
+
+SearchResult negamax(Position& position, int depth, SearchMode mode) {
+    return search(position, depth, 0, -100001, 100001, mode);
 }
