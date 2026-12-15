@@ -1,4 +1,4 @@
-"""Compare Session 8 and Session 9 with identical evaluation and move order."""
+"""Compare fixed-depth search modes on shared positions."""
 from pathlib import Path
 import subprocess
 import sys

@@ -54,6 +54,7 @@ button:disabled {opacity:.4} button:hover:not(:disabled) {filter:brightness(1.07
 <div class="layout">
 <div class="frame"><div id="ranks"></div><div id="board" aria-label="Chess board"></div><div id="files"></div></div>
 <aside>
+<label>Search depth <select id="depth"><option>1</option><option>2</option><option>3</option><option selected>4</option></select></label>
 <button id="hint" class="action">Show best move</button>
 <label><input type="checkbox" id="auto"> Engine replies after my move</label>
 <p id="advice" role="status"></p>
@@ -179,48 +180,66 @@ function pick(square) {
     selected = selected === square || !moves.some(move => move.startsWith(square)) ? '' : square;
     draw();
 }
-async function update(fen, move = '', undo = false, engineMove = false) {
+async function loadPosition(fen, move, undo, analyze) {
+    const response = await fetch('/moves?' + new URLSearchParams({
+        fen, move, depth: get('depth').value, analyze: analyze ? '1' : '0'
+    }));
+    if (!response.ok) throw new Error(await response.text());
+    const data = await response.json();
+    if(move) trail.push({fen:current,move});
+    else if(undo) trail.pop();
+    else trail.length=0;
+    checked=data.check;
+    current = data.fen;
+    moves = data.moves;
+    selected = '';
+    suggested = '';
+    get('advice').textContent='';
+    get('fen').value = current;
+    const side = current.split(' ')[1] === 'w' ? 'White' : 'Black';
+    get('status').textContent = moves.length ? side + (checked ? ' in check' : ' to move') : (checked ? 'Checkmate · '+side+' loses' : 'Stalemate');
+    draw();
+    return data;
+}
+
+async function update(fen, move = '', undo = false) {
     if (busy) return;
     busy = true;
+    get('depth').disabled = true;
     try {
-        const autoReply = move && !engineMove && get('auto').checked;
-        const response = await fetch('/moves?' + new URLSearchParams({fen, move, analyze:autoReply?'1':'0'}));
-        if (!response.ok) throw new Error(await response.text());
-        const data = await response.json();
-        if(move) trail.push({fen:current,move});
-        else if(undo) trail.pop();
-        else trail.length=0;
-        checked=data.check;
-        current = data.fen;
-        moves = data.moves;
-        selected = '';
-        suggested = '';
-        get('advice').textContent='';
-        get('fen').value = current;
-        const side = current.split(' ')[1] === 'w' ? 'White' : 'Black';
-        get('status').textContent = moves.length ? side + (checked ? ' in check' : ' to move') : (checked ? 'Checkmate · '+side+' loses' : 'Stalemate');
-        draw();
+        const autoReply = move && get('auto').checked;
+        if (autoReply) get('advice').textContent = 'Engine thinking…';
+        const data = await loadPosition(fen, move, undo, autoReply);
         if (autoReply && data.best) {
-            busy=false;
-            await update(current,data.best,false,true);
+            await loadPosition(current, data.best, false, false);
+            get('advice').textContent = analysisText(data);
         }
     } catch (error) {
         get('status').textContent = error.message;
     } finally {
         busy = false;
+        get('depth').disabled = false;
     }
 }
+function analysisText(data) {
+    const a=data.analysis;
+    return 'Depth '+a.depth+' · '+data.best+' · '+a.nodes.toLocaleString()+' nodes · '+a.ms+' ms';
+}
+get('depth').onchange=()=>{suggested='';get('advice').textContent='';draw()};
 get('hint').onclick=async()=>{
     if(busy || !moves.length) return;
     busy=true;
+    get('depth').disabled=true;
+    get('advice').textContent='Engine thinking…';
     try {
-        const response=await fetch('/moves?'+new URLSearchParams({fen:current,analyze:'1'}));
+        const response=await fetch('/moves?'+new URLSearchParams({fen:current,analyze:'1',depth:get('depth').value}));
         if(!response.ok) throw Error('Search failed');
-        suggested=(await response.json()).best;
-        get('advice').textContent='Depth 2 recommendation: '+suggested;
+        const data=await response.json();
+        suggested=data.best;
+        get('advice').textContent=analysisText(data);
         draw();
     } catch(error) { get('advice').textContent=error.message; }
-    finally { busy=false; }
+    finally { busy=false; get('depth').disabled=false; }
 };
 get('position').onsubmit = event => { event.preventDefault(); update(get('fen').value.trim()); };
 get('flip').onclick=()=>{flipped=!flipped;draw()};

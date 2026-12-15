@@ -1,58 +1,80 @@
 # ChessEngine
-Double-click **start.bat** on Windows. Leave its console open while playing and close it to stop the server. A second launch opens the running board. The launcher uses g++ on PATH or MSYS2 UCRT64, caches the build under LocalAppData, and selects a free loopback port. Chrome or Edge opens in a dedicated local profile with proxying disabled for that window. Otherwise the default browser opens the printed URL.
 
-Click a piece and a highlighted square to move. Flip rotates the board. Undo restores the previous position, including castling rights and en passant. Reset starts a new game. Expand **Load a position** to enter a six-field FEN with one king per side. History lasts for the current page. Select **Show best move** for a depth-two recommendation or enable **Engine replies after my move** to play.
+A C++17 chess engine with a local browser board and a command-line interface. Play against the engine, inspect the legal moves in a FEN position, or measure how pruning, capture ordering and caching change a fixed-depth search.
 
-The UI reads position, legal moves and check status from the local C++ engine via the PowerShell server. The engine checks mate and stalemate at every search depth and otherwise evaluates material. Equal scores use the first move searched. Repetition and move-count draws are not yet scored.
+![Starting position in the local browser, with depth four selected](docs/board.png)
 
-## Verify move generation
-Build with `g++ -std=c++17 -O2 main.cpp position.cpp movegen.cpp search.cpp -o chess.exe`.
-Run `.\chess.exe --perft 4` to count legal four-ply sequences or `.\chess.exe --divide 4` to see each first move's contribution. Both accept an optional `--fen "position"`. Run `py tests/perft.py ./chess.exe` for the six reference positions.
+## Play on Windows
 
-Use `.\chess.exe --play 2` for interactive play or `.\chess.exe --best 2` for the move and side-to-move score. Both accept depths 1-4 and an optional FEN. Run `py tests/search.py ./chess.exe` for the search regressions.
+Install MSYS2 UCRT64 g++ or put g++ on PATH. Double-click **start.bat** and leave its console open while playing. On the first launch the server compiles the engine. Later launches reuse the cached executable until a source or header changes. The launcher selects a free loopback port and opens the board. A second launch reuses the server. Chrome or Edge uses a dedicated browser profile with a local proxy bypass. The console also prints the URL.
 
-## Compare search
-Play and hints use alpha-beta with captures ordered by victim value, then by least valuable attacker. Equal priorities preserve generator order. Compare the same FEN and depth with `--stats-plain`, `--stats-ab`, and `--stats-ordered`. Each prints move, side-to-move score, and search nodes (all recursive calls, including root and leaves). Run `py tests/alpha_beta.py ./chess.exe` to reproduce the table.
+Click a piece to see legal destinations, then click a destination. Choose a promotion piece when prompted. **Show best move** draws an arrow. **Engine replies after my move** plays the reply. Both use the selected search depth and show the completed move, depth, nodes and engine time. Undo goes back one ply. Flip the board, reset the game, or open **Load a position** to paste a six-field FEN. History lives in the current page.
 
-| Position | Depth | Score in all modes | Plain nodes | Alpha-beta nodes | Ordered nodes |
-|---|---:|---:|---:|---:|---:|
-| Start | 3 | 0 | 9323 | 586 | 586 |
-| Kiwipete | 3 | 330 | 99950 | 9481 | 2265 |
-| Rook endgame | 3 | 100 | 3018 | 339 | 310 |
-| Black capture | 3 | 900 | 5956 | 626 | 403 |
-| Mate in one | 1 | 99999 | 23 | 23 | 23 |
-| Stalemate | 3 | 0 | 1 | 1 | 1 |
+## Command line
 
-## Position key
-Each position carries a deterministic 64-bit Zobrist key for piece placement, turn, castling rights and the en passant file when a legal capture exists. The key excludes both clocks. A move XORs out old state, toggles changed piece squares and adds the new state. Undo restores the saved key. The transposition table uses the full key to distinguish positions that map to the same slot.
+From the project root, in PowerShell with g++ on PATH:
 
-Run `g++ -std=c++17 -O2 tests/zobrist.cpp position.cpp movegen.cpp -o zobrist-test.exe` and `.\zobrist-test.exe` to check incremental keys against full recomputation through seeded games and special positions.
+```powershell
+g++ -std=c++17 -O2 -DNDEBUG main.cpp notation.cpp position.cpp movegen.cpp search.cpp -o chess.exe
+.\chess.exe --play 4
+.\chess.exe --best 4
+.\chess.exe --perft 5
+.\chess.exe --divide 3
+.\chess.exe --best 1 --fen "7k/8/5KQ1/8/8/8/8/1q6 w - - 0 1"
+```
 
+Enter coordinate moves such as `e2e4` or `a7a8q` during play. The example FEN has mate in one and a queen available for capture. Scores are from the side to move. CLI search accepts depths 1–8. The browser offers 1–4. On the benchmark machine, individual cached opening and Kiwipete searches took 35–42 ms at depth 4 and 1.19–2.98 s at depth 6. Both depth-8 runs exceeded a five-second test budget. These are engine times for individual positions. Browser requests also start the engine and validate the position.
 
-## Transposition table
-Play and hints now use ordered alpha-beta with a fresh 65,536-slot table per search. Each slot holds the full key, depth, score, bound and best move. For fixed-depth comparisons a score is reused only at the same remaining depth. Exact hits return immediately. Lower and upper bounds cut off only when they prove the current window cannot be improved. Mate scores are stored relative to the cached position.
+## Architecture
 
-Compare `--stats-ordered 4` (table off) with `--stats-tt 4` (table on) for the same position. The latter prints move, score, visited nodes, probes, matching-key hits and usable cutoffs. A cache return counts as a visited node. Run `py tests/alpha_beta.py ./chess.exe` for score parity and `g++ -std=c++17 tests/table.cpp -o table-test.exe` followed by `.\table-test.exe` for depth checks, collisions, bounds and mate distances.
+```mermaid
+flowchart TD
+    UI["Browser board"] --> HTTP["Loopback PowerShell server"]
+    HTTP --> CLI["C++ CLI"]
+    CLI --> Rules["Position and legal moves"]
+    CLI --> Search["Negamax search"]
+    Search --> Rules
+    Search --> Cache["Transposition table"]
+```
 
-## Draw rules
-The CLI and browser end play on stalemate and checkmate. Search scores stalemate as zero and checkmate as a mate score. Threefold and fivefold repetition, the 50-move and 75-move rules, and dead positions (including bare kings) do not end play or affect the search score. Position clocks are still tracked and included in FEN. The cache does not include history or clocks because current search scores do not depend on them. The browser uses the same legal-move and check queries as the CLI to determine terminal positions.
+| Path | Responsibility |
+|---|---|
+| `main.cpp` | CLI dispatch, interactive play, Perft and divide |
+| `position.{hpp,cpp}` | Twelve 64-bit bitboards, FEN parsing, make/unmake and Zobrist keys |
+| `notation.{hpp,cpp}` | Coordinate move and FEN serialization |
+| `movegen.{hpp,cpp}` | Attacks, pseudo-legal candidates and king-safety filtering, including special moves |
+| `search.{hpp,cpp}`, `table.hpp` | Evaluation, fixed-depth Negamax and a bounded transposition table |
+| `start.bat`, `ui/` | Windows launcher, loopback HTTP interface and board with inline SVG pieces |
+| `tests/`, `.github/workflows/test.yml` | Regression runner and Linux CI configuration |
+| `benchmarks/`, `docs/board.png` | Frozen corpus, benchmark runner, raw timings and browser screenshot |
 
-Run `py tests/draw_rules.py ./chess.exe` to audit these behaviors separately. Perft counts legal move paths regardless of draw claims and cannot test game adjudication.
+Play uses alpha-beta with captures ordered by victim and attacker, plus a fresh 65,536-slot table. The engine updates a deterministic 64-bit key for pieces, turn, castling rights and any legally capturable en passant file. Cache lookups check the full key, remaining depth and bound. Mate scores are adjusted for distance from the root.
 
-## Reproduce the benchmarks
-From the repository root, run `py benchmarks/run.py`. It compiles a temporary C++17 Release build and writes `benchmark-results.json`. Use `--output PATH` to save elsewhere. [Corpus](benchmarks/corpus.json) and [recorded raw trials](benchmarks/results.json) are versioned. The source hashes in the recording identify the measured engine even when the local checkout head lags the working tree.
+Search checks for terminal positions even at the horizon. Otherwise it scores material, minor-piece development, knights on the edge files, and pawns on the four central squares. Equally scored moves keep their search order. A fixed horizon and simple evaluation can miss tactics and long-term threats. Playing strength has not been rated.
 
-The runner warms up each workload once and records seven trials, reversing search-mode order on alternate trials. Each table starts empty. The engine uses a monotonic clock around search or Perft, including the cost of allocating the table and excluding process launch and FEN parsing. Search timing is the median of the seven complete suite totals, with the minimum and maximum also recorded. Search node rates divide the suite node count by that median. Perft rates divide the leaf count by the median for the named position. The two rates measure different workloads.
+Checkmate and stalemate end play. Search scores stalemate as zero. Repetition, the 50/75-move rules and dead positions are unimplemented. The engine tracks both FEN clocks. Perft counts legal paths independently of draw adjudication.
 
-### Recorded results
-Windows 11, Ryzen 5 8645HS, MSYS2 GCC 16.2.0, Balanced power plan. Installed RAM was unavailable to the runner. The cache occupied 2.5 MiB of entry storage. All same-depth modes agreed on each position's score.
+## Tests and benchmarks
 
-| Mode | Depth | Suite nodes | Median ms | Min-max ms |
+Use Python 3 and g++ from the repository root. On Windows substitute your Python executable for `py` if needed. On Linux use `python3`.
+
+```powershell
+py tests/run.py
+py benchmarks/run.py
+```
+
+The test runner builds with warnings as errors and runs all Python and C++ suites, including special moves, state restoration, seeded key checks, search parity, draw behavior, mate at the horizon and defense against Scholar’s Mate. Perft regressions cover six reference positions. The benchmark additionally checks the starting position through depth 5. [Perft reference counts](https://www.chessprogramming.org/Perft_Results)
+
+The benchmark writes `benchmark-results.json` and accepts `--output PATH`. It builds with `-std=c++17 -O2 -DNDEBUG`, warms up once, alternates mode order and records seven trials across the opening, Kiwipete, a tactical position and a rook endgame. Timings cover engine search, including table allocation. Process startup and FEN parsing are outside the timer. A search node is a visited call including leaves and cache returns. Perft counts leaves only. [Corpus](benchmarks/corpus.json) · [Raw trials and build metadata](benchmarks/results.json)
+
+| Search mode | Depth | Suite nodes | Median suite ms | Min–max ms |
 |---|---:|---:|---:|---:|
-| Plain Negamax | 3 | 176,201 | 1,238.3 | 1,221.9-1,274.3 |
-| Alpha-beta | 3 | 18,075 | 137.0 | 129.8-146.6 |
-| Alpha-beta + ordering | 3 | 5,289 | 46.9 | 41.0-52.1 |
-| Alpha-beta + ordering, table off | 4 | 13,393 | 120.2 | 111.8-137.9 |
-| Alpha-beta + ordering, table on | 4 | 12,045 | 97.1 | 92.1-117.7 |
+| Plain Negamax | 3 | 176,201 | 668.3 | 651.0–681.4 |
+| Alpha-beta | 3 | 19,772 | 72.0 | 70.2–76.5 |
+| Alpha-beta with capture ordering | 3 | 6,696 | 23.5 | 23.1–26.2 |
+| Ordered search, table off | 4 | 30,856 | 102.3 | 98.9–110.3 |
+| Ordered search, table on | 4 | 27,361 | 81.3 | 79.6–86.3 |
 
-At depth 3, pruning and ordering reduced total visited nodes by 97.0% versus plain Negamax on this suite. At depth 4, the table reduced total nodes by 10.1% and median suite time by 19.2% compared with ordered search without caching. The cached workload averaged about 124,000 search nodes/sec using the suite's median time. Start-position Perft at depth 5 matched 4,865,609 leaves at about 5.52 million leaves/sec. See the raw recording for per-position results and all timing trials.
+On Windows 11 with a Ryzen 5 8645HS, MSYS2 GCC 16.2.0 and the Balanced power plan, pruning and ordering cut depth-3 nodes by **96.2%**. The table reduced median depth-4 suite time by **20.5%** and used 2.5 MiB of entry storage. Of 27,361 probes, 5,796 matched a key and 5,640 returned a usable score. All modes agreed on scores at matching depths.
+
+Cached depth-4 throughput was **336,531 search nodes/s**, calculated from total nodes and median suite time. Starting-position Perft at depth 5 matched **4,865,609 leaves** at **10.18 million leaves/s**. Timing depends on the machine, workload and build.

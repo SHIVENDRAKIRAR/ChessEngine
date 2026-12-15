@@ -1,4 +1,4 @@
-#include "movegen.hpp"
+#include "notation.hpp"
 #include "search.hpp"
 #include <iostream>
 #include <charconv>
@@ -17,44 +17,6 @@ std::uint64_t perft(Position& position, unsigned depth) {
     return total;
 }
 
-std::string move_text(Move move) {
-    std::string text{char('a' + move.from % 8), char('1' + move.from / 8),
-                     char('a' + move.to % 8), char('1' + move.to / 8)};
-    if (move.promotion != Promotion::None) text += promotion_symbol(move.promotion);
-    return text;
-}
-
-std::string fen_text(const Position& pos) {
-    std::string fen;
-    for (int rank = 7; rank >= 0; --rank) {
-        int blanks = 0;
-        for (int file = 0; file < 8; ++file) {
-            const char piece = pos.piece_at(file, rank);
-            if (piece == '.') {
-                ++blanks;
-            } else {
-                if (blanks) fen += char('0' + blanks);
-                blanks = 0;
-                fen += piece;
-            }
-        }
-        if (blanks) fen += char('0' + blanks);
-        if (rank) fen += '/';
-    }
-    fen += pos.turn == Color::White ? " w " : " b ";
-    if (!pos.castling) fen += '-';
-    for (int bit = 0; bit < 4; ++bit)
-        if (pos.castling & (1u << bit)) fen += "KQkq"[bit];
-    fen += ' ';
-    if (pos.en_passant) {
-        fen += char('a' + *pos.en_passant % 8);
-        fen += char('1' + *pos.en_passant / 8);
-    } else {
-        fen += '-';
-    }
-    return fen + ' ' + std::to_string(pos.halfmove_clock) + ' ' + std::to_string(pos.fullmove_number);
-}
-
 void print_bitboard(Bitboard mask) {
     for (int rank = 7; rank >= 0; --rank) {
         std::cout << rank + 1;
@@ -64,6 +26,14 @@ void print_bitboard(Bitboard mask) {
         std::cout << '\n';
     }
     std::cout << "  a b c d e f g h\n";
+}
+
+static bool has_both_kings(const Position& pos) {
+    for (char symbol : {'K', 'k'}) {
+        const auto king = pos.pieces[Position::symbols.find(symbol)];
+        if (!king || (king & (king - 1))) return false;
+    }
+    return true;
 }
 
 int main(int argc, char* argv[]) {
@@ -79,16 +49,12 @@ int main(int argc, char* argv[]) {
                        command == "--stats-ordered" || command == "--stats-tt";
     if (stats || command == "--best" || command == "--play") {
         if ((argc != 3 && !(argc == 5 && std::string_view(argv[3]) == "--fen")) ||
-            std::string_view(argv[2]).size() != 1 || argv[2][0] < '1' || argv[2][0] > '4') {
-            std::cerr << "Usage: chess --best|--play|--stats-plain|--stats-ab|--stats-ordered|--stats-tt depth(1-4) [--fen \"position\"]\n";
+            std::string_view(argv[2]).size() != 1 || argv[2][0] < '1' || argv[2][0] > '8') {
+            std::cerr << "Usage: chess --best|--play|--stats-plain|--stats-ab|--stats-ordered|--stats-tt depth(1-8) [--fen \"position\"]\n";
             return 1;
         }
         auto pos = argc == 5 ? parse_fen(argv[4]) : std::optional<Position>(Position::starting());
-        if (!pos) return 1;
-        for (char symbol : {'K','k'}) {
-            auto king = pos->pieces[Position::symbols.find(symbol)];
-            if (!king || (king & (king - 1))) return 1;
-        }
+        if (!pos || !has_both_kings(*pos)) return 1;
         int depth = argv[2][0] - '0';
         if (command == "--best" || stats) {
             auto mode = SearchMode::Cached;
@@ -166,11 +132,7 @@ int main(int argc, char* argv[]) {
     }
     if (argc == 3 && std::string_view(argv[1]) == "--status") {
         auto pos = parse_fen(argv[2]);
-        if (!pos) return 1;
-        for (char king : {'K','k'}) {
-            auto bits = pos->pieces[Position::symbols.find(king)];
-            if (!bits || (bits & (bits - 1))) return 1;
-        }
+        if (!pos || !has_both_kings(*pos)) return 1;
         std::cout << (in_check(*pos) ? "check" : "safe");
         return 0;
     }

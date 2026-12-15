@@ -1,4 +1,4 @@
-"""Exercise the Session 8 CLI against tactical positions."""
+"""Exercise the CLI against tactical positions."""
 import subprocess
 import sys
 from pathlib import Path
@@ -22,3 +22,13 @@ assert "Illegal move." in transcript
 reply = transcript.split("Engine: ")[1].split()[0]
 assert reply in run("--moves", "--fen", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1").split()
 print("Search and interactive play passed.")
+
+# Black must answer the attack on f7. Verify the threat and the defended
+# position through actual search outcomes, so equally good defenses can pass.
+threat = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 4 3"
+blunder = run("--play-move", "g8f6", "--fen", threat)
+assert run("--best", "1", "--fen", blunder) == "h5f7 99999"
+defense = run("--best", "4", "--fen", threat).split()[0]
+defended = run("--play-move", defense, "--fen", threat)
+assert int(run("--best", "1", "--fen", defended).split()[1]) < 99999
+print("Scholar's Mate threat recognized and defended.")

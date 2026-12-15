@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("plain", "ab", "ordered", "ordered4", "tt")
 FLAGS = ["-std=c++17", "-O2", "-DNDEBUG"]
-SOURCES = ["main.cpp", "position.cpp", "movegen.cpp", "search.cpp"]
+SOURCES = ["main.cpp", "notation.cpp", "position.cpp", "movegen.cpp", "search.cpp"]
 
 
 def run(args, timeout=180, **kwargs):

@@ -10,12 +10,28 @@ bool in_check(const Position& pos) {
     return false;
 }
 
-static int material(const Position& pos) {
+static int evaluate(const Position& pos) {
     constexpr int values[] = {100, 320, 330, 500, 900, 0};
     int score = 0;
     for (int i = 0; i < 12; ++i) {
         const int value = i < 6 ? values[i] : -values[i - 6];
         for (auto bits = pos.pieces[i]; bits; bits &= bits - 1) score += value;
+    }
+    // Small centipawn bonuses break material ties in quiet openings.
+    for (Color side : {Color::White, Color::Black}) {
+        const bool white = side == Color::White;
+        const int offset = white ? 0 : 6;
+        const int home = white ? 0 : 7;
+        const Bitboard home_rank = Bitboard{255} << (8 * home);
+        const Bitboard minors = pos.pieces[offset + 1] | pos.pieces[offset + 2];
+        int bonus = 0;
+        for (auto bits = minors & ~home_rank; bits; bits &= bits - 1) bonus += 12;
+        const Bitboard rim = 0x8181818181818181ULL;
+        for (auto bits = pos.pieces[offset + 1] & rim; bits; bits &= bits - 1) bonus -= 8;
+        const Bitboard center = square_mask(3,3) | square_mask(4,3) |
+                                square_mask(3,4) | square_mask(4,4);
+        for (auto bits = pos.pieces[offset] & center; bits; bits &= bits - 1) bonus += 16;
+        score += white ? bonus : -bonus;
     }
     return pos.turn == Color::White ? score : -score;
 }
@@ -29,7 +45,7 @@ static SearchResult search(Position& position, int depth, int ply, int alpha, in
     }
     auto moves = legal_moves(position);
     if (moves.empty() || depth == 0) {
-        const int score = moves.empty() ? (in_check(position) ? -100000 + ply : 0) : material(position);
+        const int score = moves.empty() ? (in_check(position) ? -100000 + ply : 0) : evaluate(position);
         if (table) table->store(position.key, depth, ply, score, Bound::Exact, {});
         return {score, {}};
     }

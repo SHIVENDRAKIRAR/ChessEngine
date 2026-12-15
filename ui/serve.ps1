@@ -112,15 +112,20 @@ try {
                     }
                     $fen = $query['fen']
                     $move = $query['move']
+                    $depth = $query['depth']
+                    if (!$query.ContainsKey('depth')) { $depth = '4' }
                     $body = 'Invalid position or illegal move.'
-                    if ($fen -and $fen.Length -le 128 -and
+                    if ($depth -cmatch '^[1-4]\z' -and $fen -and $fen.Length -le 128 -and
                         $fen -match '^[PNBRQKpnbrqk1-8/]+ [wb] [KQkq-]+ (-|[a-h][36]) [0-9]+ [0-9]+\z' -and
                         (!$move -or $move -cmatch '^[a-h][1-8][a-h][1-8][nbrq]?\z')) {
                         $state = Get-BoardState $fen $move
                         if ($state -and $query['analyze'] -eq '1' -and $state.moves.Count) {
-                            $answer = & $engine --best 2 --fen $state.fen
+                            $answer = & $engine --bench-stats-tt $depth --fen $state.fen
                             if ($LASTEXITCODE) { throw 'Search failed' }
-                            $state.best = ($answer -split ' ')[0]
+                            $moveText,$score,$nodes,$probes,$hits,$cutoffs,$ns,$bytes = $answer -split ' '
+                            $state.best = $moveText
+                            $state.analysis = @{depth=[int]$depth; nodes=[long]$nodes;
+                                ms=[math]::Round([long]$ns / 1e6,1); score=[int]$score}
                         }
                         if ($state) {
                             $status = '200 OK'
