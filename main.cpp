@@ -2,6 +2,7 @@
 #include "search.hpp"
 #include <iostream>
 #include <charconv>
+#include <chrono>
 
 std::uint64_t perft(Position& position, unsigned depth) {
     if (depth == 0) return 1;
@@ -66,7 +67,14 @@ void print_bitboard(Bitboard mask) {
 }
 
 int main(int argc, char* argv[]) {
-    const std::string_view command = argc > 1 ? argv[1] : "";
+    std::string_view command = argc > 1 ? argv[1] : "";
+    // Timed variants preserve the original stats and Perft output formats.
+    const bool timed = command.substr(0, 8) == "--bench-";
+    std::string timed_command;
+    if (timed) {
+        timed_command = "--" + std::string(command.substr(8));
+        command = timed_command;
+    }
     const bool stats = command == "--stats-plain" || command == "--stats-ab" ||
                        command == "--stats-ordered" || command == "--stats-tt";
     if (stats || command == "--best" || command == "--play") {
@@ -87,11 +95,15 @@ int main(int argc, char* argv[]) {
             if (command == "--stats-ordered") mode = SearchMode::Ordered;
             if (command == "--stats-plain") mode = SearchMode::Plain;
             if (command == "--stats-ab") mode = SearchMode::AlphaBeta;
+            const auto begin = std::chrono::steady_clock::now();
             auto result = negamax(*pos, depth, mode);
+            const auto elapsed = std::chrono::steady_clock::now() - begin;
             std::cout << (result.best ? move_text(*result.best) : "none") << ' ' << result.score;
             if (stats) std::cout << ' ' << result.nodes;
             if (command == "--stats-tt") std::cout << ' ' << result.table.probes << ' '
                 << result.table.hits << ' ' << result.table.cutoffs;
+            if (timed) std::cout << ' ' << std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()
+                << ' ' << (mode == SearchMode::Cached ? TranspositionTable::default_capacity * sizeof(TableEntry) : 0);
             std::cout << '\n';
             return 0;
         }
@@ -118,7 +130,7 @@ int main(int argc, char* argv[]) {
         std::cout << (in_check(*pos) ? "Checkmate" : "Stalemate") << '\n';
         return 0;
     }
-    if (argc >= 2 && (std::string_view(argv[1]) == "--perft" || std::string_view(argv[1]) == "--divide")) {
+    if (command == "--perft" || command == "--divide") {
         if (argc != 3 && !(argc == 5 && std::string_view(argv[3]) == "--fen")) {
             std::cerr << "Usage: chess --perft|--divide depth [--fen \"position\"]\n";
             return 1;
@@ -132,8 +144,13 @@ int main(int argc, char* argv[]) {
         }
         auto position = argc == 5 ? parse_fen(argv[4]) : std::optional<Position>(Position::starting());
         if (!position) { std::cerr << "Invalid FEN.\n"; return 1; }
-        if (std::string_view(argv[1]) == "--perft" || depth == 0) {
-            std::cout << perft(*position, depth) << '\n';
+        if (command == "--perft" || depth == 0) {
+            const auto begin = std::chrono::steady_clock::now();
+            const auto leaves = perft(*position, depth);
+            const auto elapsed = std::chrono::steady_clock::now() - begin;
+            std::cout << leaves;
+            if (timed) std::cout << ' ' << std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+            std::cout << '\n';
         } else {
             std::uint64_t total = 0;
             for (Move move : legal_moves(*position)) {

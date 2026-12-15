@@ -26,8 +26,9 @@ class TranspositionTable {
     }
 
 public:
+    static constexpr std::size_t default_capacity = 65536;
     TableStats stats;
-    explicit TranspositionTable(std::size_t capacity = 65536)
+    explicit TranspositionTable(std::size_t capacity = default_capacity)
         : slots(capacity ? capacity : 1) {}
 
     std::optional<TableEntry> probe(std::uint64_t key, int depth, int ply, int alpha, int beta) {

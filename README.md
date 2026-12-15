@@ -33,3 +33,26 @@ Run `g++ -std=c++17 -O2 tests/zobrist.cpp position.cpp movegen.cpp -o zobrist-te
 Play and hints now use ordered alpha-beta with a fresh 65,536-slot table per search. Each slot holds the full key, depth, score, bound and best move. For fixed-depth comparisons a score is reused only at the same remaining depth. Exact hits return immediately. Lower and upper bounds cut off only when they prove the current window cannot be improved. Mate scores are stored relative to the cached position.
 
 Compare `--stats-ordered 4` (table off) with `--stats-tt 4` (table on) for the same position. The latter prints move, score, visited nodes, probes, matching-key hits and usable cutoffs. A cache return counts as a visited node. Run `py tests/alpha_beta.py ./chess.exe` for score parity and `g++ -std=c++17 tests/table.cpp -o table-test.exe` followed by `.\table-test.exe` for depth checks, collisions, bounds and mate distances.
+
+## Draw rules
+The CLI and browser end play on stalemate and checkmate. Search scores stalemate as zero and checkmate as a mate score. Threefold and fivefold repetition, the 50-move and 75-move rules, and dead positions (including bare kings) do not end play or affect the search score. Position clocks are still tracked and included in FEN. The cache does not include history or clocks because current search scores do not depend on them. The browser uses the same legal-move and check queries as the CLI to determine terminal positions.
+
+Run `py tests/draw_rules.py ./chess.exe` to audit these behaviors separately. Perft counts legal move paths regardless of draw claims and cannot test game adjudication.
+
+## Reproduce the benchmarks
+From the repository root, run `py benchmarks/run.py`. It compiles a temporary C++17 Release build and writes `benchmark-results.json`. Use `--output PATH` to save elsewhere. [Corpus](benchmarks/corpus.json) and [recorded raw trials](benchmarks/results.json) are versioned. The source hashes in the recording identify the measured engine even when the local checkout head lags the working tree.
+
+The runner warms up each workload once and records seven trials, reversing search-mode order on alternate trials. Each table starts empty. The engine uses a monotonic clock around search or Perft, including the cost of allocating the table and excluding process launch and FEN parsing. Search timing is the median of the seven complete suite totals, with the minimum and maximum also recorded. Search node rates divide the suite node count by that median. Perft rates divide the leaf count by the median for the named position. The two rates measure different workloads.
+
+### Recorded results
+Windows 11, Ryzen 5 8645HS, MSYS2 GCC 16.2.0, Balanced power plan. Installed RAM was unavailable to the runner. The cache occupied 2.5 MiB of entry storage. All same-depth modes agreed on each position's score.
+
+| Mode | Depth | Suite nodes | Median ms | Min-max ms |
+|---|---:|---:|---:|---:|
+| Plain Negamax | 3 | 176,201 | 1,238.3 | 1,221.9-1,274.3 |
+| Alpha-beta | 3 | 18,075 | 137.0 | 129.8-146.6 |
+| Alpha-beta + ordering | 3 | 5,289 | 46.9 | 41.0-52.1 |
+| Alpha-beta + ordering, table off | 4 | 13,393 | 120.2 | 111.8-137.9 |
+| Alpha-beta + ordering, table on | 4 | 12,045 | 97.1 | 92.1-117.7 |
+
+At depth 3, pruning and ordering reduced total visited nodes by 97.0% versus plain Negamax on this suite. At depth 4, the table reduced total nodes by 10.1% and median suite time by 19.2% compared with ordered search without caching. The cached workload averaged about 124,000 search nodes/sec using the suite's median time. Start-position Perft at depth 5 matched 4,865,609 leaves at about 5.52 million leaves/sec. See the raw recording for per-position results and all timing trials.
