@@ -1,4 +1,5 @@
 #include "search.hpp"
+#include <algorithm>
 
 bool in_check(const Position& pos) {
     const bool white = pos.turn == Color::White;
@@ -20,9 +21,23 @@ static int material(const Position& pos) {
 }
 
 static SearchResult search(Position& position, int depth, int ply, int alpha, int beta, SearchMode mode) {
-    const auto moves = legal_moves(position);
+    auto moves = legal_moves(position);
     if (moves.empty()) return {in_check(position) ? -100000 + ply : 0, {}};
     if (depth == 0) return {material(position), {}};
+    if (mode == SearchMode::Ordered) {
+        auto priority = [&](Move move) {
+            const char victim = move.kind == MoveKind::EnPassant ? 'P' :
+                position.piece_at(move.to % 8, move.to / 8);
+            if (victim == '.') return 0;
+            const char attacker = position.piece_at(move.from % 8, move.from / 8);
+            const int victim_rank = Position::symbols.find(victim) % 6;
+            const int attacker_rank = Position::symbols.find(attacker) % 6;
+            return (victim_rank + 1) * 8 - attacker_rank;
+        };
+        std::stable_sort(moves.begin(), moves.end(), [&](Move a, Move b) {
+            return priority(a) > priority(b);
+        });
+    }
     SearchResult best{-100001, {}};
     for (Move move : moves) {
         const Undo undo = make_move(position, move);
@@ -34,7 +49,7 @@ static SearchResult search(Position& position, int depth, int ply, int alpha, in
             best.score = score;
             best.best = move;
         }
-        if (mode == SearchMode::AlphaBeta) {
+        if (mode != SearchMode::Plain) {
             if (score >= beta) break;
             if (score > alpha) alpha = score;
         }

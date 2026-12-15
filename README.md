@@ -3,7 +3,7 @@ Double-click **start.bat** on Windows. Leave its console open while playing and 
 
 Click a piece and a highlighted square to move. Flip rotates the board. Undo restores the previous position, including castling rights and en passant. Reset starts a new game. Expand **Load a position** to enter a six-field FEN with one king per side. History lasts for the current page. Select **Show best move** for a depth-two recommendation or enable **Engine replies after my move** to play.
 
-The UI reads position, legal moves and check status from the local C++ engine via the PowerShell server. The engine checks mate and stalemate at every search depth and otherwise evaluates material. Equal scores use the first generated move. Repetition and move-count draws are not yet scored.
+The UI reads position, legal moves and check status from the local C++ engine via the PowerShell server. The engine checks mate and stalemate at every search depth and otherwise evaluates material. Equal scores use the first move searched. Repetition and move-count draws are not yet scored.
 
 ## Verify move generation
 Build with `g++ -std=c++17 -O2 main.cpp position.cpp movegen.cpp search.cpp -o chess.exe`.
@@ -12,4 +12,13 @@ Run `.\chess.exe --perft 4` to count legal four-ply sequences or `.\chess.exe --
 Use `.\chess.exe --play 2` for interactive play or `.\chess.exe --best 2` for the move and side-to-move score. Both accept depths 1-4 and an optional FEN. Run `py tests/search.py ./chess.exe` for the search regressions.
 
 ## Compare search
-Play and best-move hints use alpha-beta Negamax. Run `.\chess.exe --stats-plain 3` and `.\chess.exe --stats-ab 3` to compare the move, score and visited nodes. Each recursive call counts once, including the root and terminal positions. Both commands accept the same optional FEN. Run `py tests/alpha_beta.py ./chess.exe` for the fixed comparison suite.
+Play and hints use alpha-beta with captures ordered by victim value, then by least valuable attacker. Equal priorities preserve generator order. Compare the same FEN and depth with `--stats-plain`, `--stats-ab`, and `--stats-ordered`. Each prints move, side-to-move score, and search nodes (all recursive calls, including root and leaves). Run `py tests/alpha_beta.py ./chess.exe` to reproduce the table.
+
+| Position | Depth | Score in all modes | Plain nodes | Alpha-beta nodes | Ordered nodes |
+|---|---:|---:|---:|---:|---:|
+| Start | 3 | 0 | 9323 | 586 | 586 |
+| Kiwipete | 3 | 330 | 99950 | 9481 | 2265 |
+| Rook endgame | 3 | 100 | 3018 | 339 | 310 |
+| Black capture | 3 | 900 | 5956 | 626 | 403 |
+| Mate in one | 1 | 99999 | 23 | 23 | 23 |
+| Stalemate | 3 | 0 | 1 | 1 | 1 |

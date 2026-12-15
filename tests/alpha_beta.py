@@ -25,4 +25,6 @@ for label, depth, fen in cases:
         assert plain[2] == 1 + 20 + 400 + 8902 and pruned[2] < plain[2]
     if label == "Stalemate":
         assert plain == ("none", 0, 1)
-    print(label, depth, pruned[1], plain[2], pruned[2])
+    ordered = search("--stats-ordered")
+    assert ordered[1] == plain[1] and 1 <= ordered[2] <= plain[2]
+    print(label, depth, plain[1], plain[2], pruned[2], ordered[2])

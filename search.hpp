@@ -8,5 +8,5 @@ struct SearchResult {
 };
 
 bool in_check(const Position& position);
-enum class SearchMode { Plain, AlphaBeta };
-SearchResult negamax(Position& position, int depth, SearchMode mode = SearchMode::AlphaBeta);
+enum class SearchMode { Plain, AlphaBeta, Ordered };
+SearchResult negamax(Position& position, int depth, SearchMode mode = SearchMode::Ordered);
