@@ -67,11 +67,12 @@ void print_bitboard(Bitboard mask) {
 
 int main(int argc, char* argv[]) {
     const std::string_view command = argc > 1 ? argv[1] : "";
-    const bool stats = command == "--stats-plain" || command == "--stats-ab" || command == "--stats-ordered";
+    const bool stats = command == "--stats-plain" || command == "--stats-ab" ||
+                       command == "--stats-ordered" || command == "--stats-tt";
     if (stats || command == "--best" || command == "--play") {
         if ((argc != 3 && !(argc == 5 && std::string_view(argv[3]) == "--fen")) ||
             std::string_view(argv[2]).size() != 1 || argv[2][0] < '1' || argv[2][0] > '4') {
-            std::cerr << "Usage: chess --best|--play|--stats-plain|--stats-ab|--stats-ordered depth(1-4) [--fen \"position\"]\n";
+            std::cerr << "Usage: chess --best|--play|--stats-plain|--stats-ab|--stats-ordered|--stats-tt depth(1-4) [--fen \"position\"]\n";
             return 1;
         }
         auto pos = argc == 5 ? parse_fen(argv[4]) : std::optional<Position>(Position::starting());
@@ -82,12 +83,15 @@ int main(int argc, char* argv[]) {
         }
         int depth = argv[2][0] - '0';
         if (command == "--best" || stats) {
-            auto mode = SearchMode::Ordered;
+            auto mode = SearchMode::Cached;
+            if (command == "--stats-ordered") mode = SearchMode::Ordered;
             if (command == "--stats-plain") mode = SearchMode::Plain;
             if (command == "--stats-ab") mode = SearchMode::AlphaBeta;
             auto result = negamax(*pos, depth, mode);
             std::cout << (result.best ? move_text(*result.best) : "none") << ' ' << result.score;
             if (stats) std::cout << ' ' << result.nodes;
+            if (command == "--stats-tt") std::cout << ' ' << result.table.probes << ' '
+                << result.table.hits << ' ' << result.table.cutoffs;
             std::cout << '\n';
             return 0;
         }

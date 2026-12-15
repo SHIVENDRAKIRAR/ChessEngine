@@ -24,6 +24,12 @@ Play and hints use alpha-beta with captures ordered by victim value, then by lea
 | Stalemate | 3 | 0 | 1 | 1 | 1 |
 
 ## Position key
-Each position carries a deterministic 64-bit Zobrist key for piece placement, turn, castling rights and the en passant file when a legal capture exists. The key excludes both clocks. A move XORs out old state, toggles changed piece squares and adds the new state. Undo restores the saved key. The key is ready for the future transposition table; search currently uses no cache.
+Each position carries a deterministic 64-bit Zobrist key for piece placement, turn, castling rights and the en passant file when a legal capture exists. The key excludes both clocks. A move XORs out old state, toggles changed piece squares and adds the new state. Undo restores the saved key. The transposition table uses the full key to distinguish positions that map to the same slot.
 
 Run `g++ -std=c++17 -O2 tests/zobrist.cpp position.cpp movegen.cpp -o zobrist-test.exe` and `.\zobrist-test.exe` to check incremental keys against full recomputation through seeded games and special positions.
+
+
+## Transposition table
+Play and hints now use ordered alpha-beta with a fresh 65,536-slot table per search. Each slot holds the full key, depth, score, bound and best move. For fixed-depth comparisons a score is reused only at the same remaining depth. Exact hits return immediately. Lower and upper bounds cut off only when they prove the current window cannot be improved. Mate scores are stored relative to the cached position.
+
+Compare `--stats-ordered 4` (table off) with `--stats-tt 4` (table on) for the same position. The latter prints move, score, visited nodes, probes, matching-key hits and usable cutoffs. A cache return counts as a visited node. Run `py tests/alpha_beta.py ./chess.exe` for score parity and `g++ -std=c++17 tests/table.cpp -o table-test.exe` followed by `.\table-test.exe` for depth checks, collisions, bounds and mate distances.

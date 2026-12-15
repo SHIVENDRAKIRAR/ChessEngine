@@ -28,3 +28,11 @@ for label, depth, fen in cases:
     ordered = search("--stats-ordered")
     assert ordered[1] == plain[1] and 1 <= ordered[2] <= plain[2]
     print(label, depth, plain[1], plain[2], pruned[2], ordered[2])
+    cached = subprocess.check_output(
+        [engine, "--stats-tt", str(depth), *args], text=True).split()
+    move, score, nodes, probes, hits, cutoffs = cached
+    assert (move, int(score)) == ordered[:2]
+    assert int(probes) == int(nodes) and 0 <= int(cutoffs) <= int(hits) <= int(probes)
+    if label == "Start":
+        assert int(cutoffs) > 0
+    print("  cached: nodes/probes/hits/cutoffs", nodes, probes, hits, cutoffs)

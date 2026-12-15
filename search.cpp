@@ -20,11 +20,20 @@ static int material(const Position& pos) {
     return pos.turn == Color::White ? score : -score;
 }
 
-static SearchResult search(Position& position, int depth, int ply, int alpha, int beta, SearchMode mode) {
+static SearchResult search(Position& position, int depth, int ply, int alpha, int beta,
+                           SearchMode mode, TranspositionTable* table) {
+    const int original_alpha = alpha;
+    if (table) {
+        auto hit = table->probe(position.key, depth, ply, alpha, beta);
+        if (hit) return {hit->score, hit->best};
+    }
     auto moves = legal_moves(position);
-    if (moves.empty()) return {in_check(position) ? -100000 + ply : 0, {}};
-    if (depth == 0) return {material(position), {}};
-    if (mode == SearchMode::Ordered) {
+    if (moves.empty() || depth == 0) {
+        const int score = moves.empty() ? (in_check(position) ? -100000 + ply : 0) : material(position);
+        if (table) table->store(position.key, depth, ply, score, Bound::Exact, {});
+        return {score, {}};
+    }
+    if (mode == SearchMode::Ordered || mode == SearchMode::Cached) {
         auto priority = [&](Move move) {
             const char victim = move.kind == MoveKind::EnPassant ? 'P' :
                 position.piece_at(move.to % 8, move.to / 8);
@@ -41,7 +50,7 @@ static SearchResult search(Position& position, int depth, int ply, int alpha, in
     SearchResult best{-100001, {}};
     for (Move move : moves) {
         const Undo undo = make_move(position, move);
-        const auto child = search(position, depth - 1, ply + 1, -beta, -alpha, mode);
+        const auto child = search(position, depth - 1, ply + 1, -beta, -alpha, mode, table);
         unmake_move(position, move, undo);
         best.nodes += child.nodes;
         const int score = -child.score;
@@ -54,9 +63,19 @@ static SearchResult search(Position& position, int depth, int ply, int alpha, in
             if (score > alpha) alpha = score;
         }
     }
+    if (table) {
+        Bound bound = Bound::Exact;
+        if (best.score <= original_alpha) bound = Bound::Upper;
+        else if (best.score >= beta) bound = Bound::Lower;
+        table->store(position.key, depth, ply, best.score, bound, best.best);
+    }
     return best;
 }
 
 SearchResult negamax(Position& position, int depth, SearchMode mode) {
-    return search(position, depth, 0, -100001, 100001, mode);
+    if (mode != SearchMode::Cached) return search(position, depth, 0, -100001, 100001, mode, nullptr);
+    TranspositionTable table;
+    auto result = search(position, depth, 0, -100001, 100001, mode, &table);
+    result.table = table.stats;
+    return result;
 }
