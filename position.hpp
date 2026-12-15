@@ -29,6 +29,9 @@ struct Move {
 enum CastlingRight { WhiteKingSide = 1, WhiteQueenSide = 2,
                      BlackKingSide = 4, BlackQueenSide = 8 };
 
+struct Position;
+std::uint64_t recompute_key(const Position& position);
+
 struct Position {
     // One bitboard for each piece type and color, in symbol order.
     static constexpr std::string_view symbols = "PNBRQKpnbrqk";
@@ -39,6 +42,7 @@ struct Position {
     std::optional<int> en_passant;
     unsigned halfmove_clock = 0;
     unsigned fullmove_number = 1;
+    std::uint64_t key = 0;
 
     Bitboard occupancy(Color side) const {
         const int first = side == Color::White ? 0 : 6;
@@ -59,6 +63,7 @@ struct Position {
             position.pieces[symbols.find('p')] |= square_mask(file, 6);
             position.pieces[symbols.find(black_back_rank[file])] |= square_mask(file, 7);
         }
+        position.key = recompute_key(position);
         return position;
     }
 
@@ -84,6 +89,7 @@ struct Undo {
     std::optional<int> en_passant;
     unsigned halfmove_clock;
     unsigned fullmove_number;
+    std::uint64_t previous_key;
 };
 
 constexpr char promotion_symbol(Promotion promotion) {

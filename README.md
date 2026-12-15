@@ -22,3 +22,8 @@ Play and hints use alpha-beta with captures ordered by victim value, then by lea
 | Black capture | 3 | 900 | 5956 | 626 | 403 |
 | Mate in one | 1 | 99999 | 23 | 23 | 23 |
 | Stalemate | 3 | 0 | 1 | 1 | 1 |
+
+## Position key
+Each position carries a deterministic 64-bit Zobrist key for piece placement, turn, castling rights and the en passant file when a legal capture exists. The key excludes both clocks. A move XORs out old state, toggles changed piece squares and adds the new state. Undo restores the saved key. The key is ready for the future transposition table; search currently uses no cache.
+
+Run `g++ -std=c++17 -O2 tests/zobrist.cpp position.cpp movegen.cpp -o zobrist-test.exe` and `.\zobrist-test.exe` to check incremental keys against full recomputation through seeded games and special positions.
