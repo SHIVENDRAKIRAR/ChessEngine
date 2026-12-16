@@ -1,4 +1,4 @@
-#include "../movegen.hpp"
+#include "movegen.hpp"
 #include <cassert>
 
 bool same(const Position& a, const Position& b) {

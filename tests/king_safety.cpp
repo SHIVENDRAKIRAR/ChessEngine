@@ -1,4 +1,4 @@
-#include "../movegen.hpp"
+#include "movegen.hpp"
 #include <cassert>
 
 bool allows(const Position& pos, const char* from, const char* to) {

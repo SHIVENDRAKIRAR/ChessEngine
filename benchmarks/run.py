@@ -14,7 +14,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("plain", "ab", "ordered", "ordered4", "tt")
 FLAGS = ["-std=c++17", "-O2", "-DNDEBUG"]
-SOURCES = ["main.cpp", "notation.cpp", "position.cpp", "movegen.cpp", "search.cpp"]
+SOURCES = sorted((ROOT / "src").glob("*.cpp"))
+HEADERS = sorted((ROOT / "include").glob("*.hpp"))
 
 
 def run(args, timeout=180, **kwargs):
@@ -49,8 +50,8 @@ def main():
         os=platform.platform(), cpu=os.getenv("PROCESSOR_IDENTIFIER") or platform.processor(),
         logical_cpus=os.cpu_count(), compiler=run([compiler, "--version"], env=env).splitlines()[0],
         flags=FLAGS, checkout_head=head,
-        sources_sha256={p.name: hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-                        for p in sorted(ROOT.glob("*")) if p.suffix in (".cpp", ".hpp")},
+        sources_sha256={p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                        for p in SOURCES + HEADERS},
     )
     if os.name == "nt":
         import ctypes
@@ -69,7 +70,7 @@ def main():
     rows, perft = [], []
     with tempfile.TemporaryDirectory() as temp:
         engine = Path(temp) / ("chess.exe" if os.name == "nt" else "chess")
-        run([compiler, *FLAGS, *SOURCES, "-o", engine], env=env)
+        run([compiler, *FLAGS, "-I", "include", *SOURCES, "-o", engine], env=env)
         for trial in range(config["repetitions"] + 1):
             for name, fen in config["positions"].items():
                 scores = {}

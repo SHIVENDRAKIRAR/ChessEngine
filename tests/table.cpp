@@ -1,4 +1,4 @@
-#include "../table.hpp"
+#include "table.hpp"
 #include <cassert>
 
 int main() {

@@ -16,6 +16,10 @@ constexpr Bitboard square_mask(int file, int rank) {
 }
 
 enum class Color { White, Black };
+
+constexpr Color opposite(Color side) {
+    return side == Color::White ? Color::Black : Color::White;
+}
 enum class Promotion { None, Knight, Bishop, Rook, Queen };
 enum class MoveKind { Normal, DoublePush, EnPassant, Castle };
 
@@ -26,8 +30,7 @@ struct Move {
     MoveKind kind = MoveKind::Normal;
 };
 
-enum CastlingRight { WhiteKingSide = 1, WhiteQueenSide = 2,
-                     BlackKingSide = 4, BlackQueenSide = 8 };
+enum CastlingRight { WhiteKingSide = 1, WhiteQueenSide = 2, BlackKingSide = 4, BlackQueenSide = 8 };
 
 struct Position;
 std::uint64_t recompute_key(const Position& position);
@@ -44,38 +47,9 @@ struct Position {
     unsigned fullmove_number = 1;
     std::uint64_t key = 0;
 
-    Bitboard occupancy(Color side) const {
-        const int first = side == Color::White ? 0 : 6;
-        Bitboard result = 0;
-        for (int i = first; i < first + 6; ++i) result |= pieces[i];
-        return result;
-    }
-
-    static Position starting() {
-        Position position;
-        position.castling = WhiteKingSide | WhiteQueenSide | BlackKingSide | BlackQueenSide;
-        constexpr std::string_view white_back_rank = "RNBQKBNR";
-        constexpr std::string_view black_back_rank = "rnbqkbnr";
-
-        for (int file = 0; file < 8; ++file) {
-            position.pieces[symbols.find(white_back_rank[file])] |= square_mask(file, 0);
-            position.pieces[symbols.find('P')] |= square_mask(file, 1);
-            position.pieces[symbols.find('p')] |= square_mask(file, 6);
-            position.pieces[symbols.find(black_back_rank[file])] |= square_mask(file, 7);
-        }
-        position.key = recompute_key(position);
-        return position;
-    }
-
-    char piece_at(int file, int rank) const {
-        const Bitboard mask = square_mask(file, rank);
-        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-            if (pieces[piece] & mask) {
-                return symbols[piece];
-            }
-        }
-        return '.';
-    }
+    Bitboard occupancy(Color side) const;
+    static Position starting();
+    char piece_at(int file, int rank) const;
 };
 
 std::optional<int> parse_square(std::string_view name);

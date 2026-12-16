@@ -5,72 +5,101 @@
 <title>ChessEngine Board</title>
 <style>
 * { box-sizing: border-box; }
-body { margin: 0; background: #181b20; color: #f4f1e9; font: 16px system-ui, sans-serif; }
-main { width: min(94vw, 940px); margin: 2rem auto; }
-h1 { margin: 0 0 .35rem; }
-p { margin: 0 0 1rem; color: #cccbd0; }
-.layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(200px, 1fr); gap: 1rem; }
-#board { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; align-self: start; }
-button, input { font: inherit; }
-.square { border: 0; border-radius: 0; padding: 0; position: relative; cursor: pointer; color: #161616; background: #ede2c6; display: grid; place-items: center; }
+body { margin: 0; background: #f3f5ef; color: #18372e; font: 15px/1.4 "Segoe UI", sans-serif; }
+main { width: min(94%, 1020px); margin: 4vh auto; }
+header, .row, .controls { display: flex; align-items: center; gap: 8px; }
+header, .row { justify-content: space-between; }
+header { margin: 0 0 20px 20px; }
+h1 { display: flex; align-items: center; gap: 10px; font-size: 26px; letter-spacing: -1px; margin: 0; }
+#brand { display: grid; background: #18372e; border-radius: 10px; width: 40px; height: 40px; }
+#brand svg { fill: #eff5db; stroke: #eff5db; }
+#status { font-weight: 600; margin: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 620px) minmax(320px, 1fr); gap: 28px; align-items: start; }
+.frame { display: grid; grid-template-columns: 20px minmax(0,1fr); grid-template-rows: auto 24px; }
+#board { display: grid; grid-template: repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr)); width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; position: relative; box-shadow: 0 6px 18px #17342712; }
+#ranks,#files { display: grid; text-align: center; align-items: center; color: #60746e; font-size: 12px; }
+#ranks { grid-template-rows: repeat(8,1fr); }
+#files { grid-column: 2; grid-template-columns: repeat(8,1fr); }
+button, input, select { font: inherit; color: inherit; }
+button, select, summary { cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+.square { min-height: 0; min-width: 0; border: 0; padding: 0; position: relative; background: #f2e7ca; display: grid; place-items: center; }
 .square.dark { background: #799685; }
 .square.selected { box-shadow: inset 0 0 0 4px #f2bb54; }
 .square.target::after { content: ''; position: absolute; width: 22%; aspect-ratio: 1; background: #182e2690; border-radius: 50%; pointer-events: none; }
 .square.target.occupied::after { width: 88%; background: transparent; border: 3px solid #183e2ab0; }
 .square:focus-visible { outline: 3px solid #296be1; outline-offset: -3px; z-index: 1; }
-.piece { font: clamp(22px, 7vw, 55px) 'Segoe UI Symbol', sans-serif; line-height: 1; }
-.piece.white { color: #fff9ed; text-shadow: 0 1px 2px #191919, 0 0 2px #191919; }
-.coord { position: absolute; font-size: clamp(8px, 1.8vw, 12px); left: 3px; bottom: 2px; }
-aside { background: #24282e; border-radius: 8px; padding: 1rem; }
-label { display: block; margin-bottom: .35rem; }
-input { width: 100%; padding: .55rem; }
-.controls { display: flex; gap: .5rem; margin: .6rem 0 1rem; flex-wrap: wrap; }
-.action, .move { background: #39434a; color: #fff; border: 1px solid #677377; border-radius: 4px; padding: .4rem .6rem; cursor: pointer; }
-#moves { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 240px; overflow: auto; }
-#status { font-weight: 600; }
-dialog { color: #f4f1e9; background: #24282e; border: 1px solid #677377; border-radius: 8px; }
-@media (max-width: 680px) { .layout { grid-template-columns: 1fr; } }
-#board {grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));width:100%;border-radius:6px;overflow:hidden}
-.square {min-height:0;min-width:0}
 .square.last {background:#d6cf85}.square.dark.last {background:#a4b465}
 .square.check {background:radial-gradient(#ef5d58,#ab5958)}
-.square svg {width:78%;height:78%;fill:#29323a;stroke:#111d24;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.square svg {width:86%;height:86%;fill:#29323a;stroke:#111d24;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
 .square svg.white {fill:#fffae8;stroke:#37404a}
-.frame {display:grid;align-self:start;grid-template-columns:1.2em minmax(0,1fr);grid-template-rows:auto 1.4em}
-#ranks,#files {display:grid;text-align:center;align-items:center;color:#bdc7c2;font:12px system-ui}
-#ranks {grid-template-rows:repeat(8,1fr)} #files {grid-column:2;grid-template-columns:repeat(8,1fr)}
-aside {align-self:start;padding:1.2rem} aside h2 {font-size:1rem} details {margin:1rem 0} summary {cursor:pointer}
-#history {max-height:10rem;overflow:auto;color:#e9e5d8;font:15px/1.7 monospace;white-space:pre-wrap}
-button:disabled {opacity:.4} button:hover:not(:disabled) {filter:brightness(1.07)}
-</style>
-<style>
-#board {position:relative}
-#arrow {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#auto {width:auto}
+
+#arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+aside, dialog { min-width: 0; padding: 24px; background: white; border: 1px solid #dce4dd; border-radius: 16px; box-shadow: 0 5px 20px #17342708; }
+dialog::backdrop { background: #122f2877; }
+h2, summary, .row { margin: 0; font-size: 16px; font-weight: 600; }
+.action, select, #fen, .move { background: #f6f8f5; border: 1px solid #dce4dd; border-radius: 8px; padding: 9px 12px; }
+.action { font-weight: 600; }
+.action:hover:enabled, .move:hover { background: #e3eee7; }
+#hint { background: #12644e; color: white; width: 100%; margin: 16px 0 12px; padding: 12px; border: 0; }
+#hint:hover:enabled { background: #104b3e; }
+#auto { accent-color: #12644e; width: 17px; height: 17px; vertical-align: middle; margin: 0 5px 2px 0; }
+#advice, #delay { font-size: 13px; color: #12644e; margin: 10px 0 0; }
+#advice:empty { display: none; }
+.controls { margin: 16px 0 0; flex-wrap: wrap; }
+.controls button { flex: auto; font-size: 14px; }
+section, details { border-top: 1px solid #dce4dd; padding-top: 17px; margin-top: 19px; }
+#history { margin-top: 8px; max-height: 92px; overflow: auto; color: #60746e; font-variant-numeric: tabular-nums; }
+#moves { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; margin-top: 12px; max-height: 158px; overflow: auto; }
+.move { padding: 6px 0; font: 14px/1.4 Consolas, monospace; }
+#fen { width: 100%; margin-top: 8px; }
+form { margin-top: 12px; }
+@media (max-width: 790px) {
+    .layout { grid-template-columns: 1fr; gap: 12px; }
+    main { max-width: 620px; }
+    aside { padding: 16px; }
+    header { margin: 0 0 14px; }
+    h1 { font-size: 20px; gap: 6px; }
+    #brand { width: 30px; height: 30px; }
+    #status { font-size: 13px; }
+    .frame { grid-template-columns: 14px minmax(0, 1fr); }
+}
 </style>
 <main>
-<h1>ChessEngine</h1>
-<p id="status" role="status">Loading position…</p>
+<header>
+    <h1><span id="brand"></span>ChessEngine</h1>
+    <p id="status" role="status">Loading position…</p>
+</header>
 <div class="layout">
-<div class="frame"><div id="ranks"></div><div id="board" aria-label="Chess board"></div><div id="files"></div></div>
-<aside>
-<label>Search depth <select id="depth"><option>1</option><option>2</option><option>3</option><option selected>4</option></select></label>
-<button id="hint" class="action">Show best move</button>
-<label><input type="checkbox" id="auto"> Engine replies after my move</label>
-<p id="advice" role="status"></p>
-<div class="controls"><button class="action" id="flip">Flip board</button><button class="action" id="undo">Undo</button><button class="action" id="reset">Reset</button></div>
-<h2>Move history</h2><div id="history"></div>
-<details><summary>Load a position</summary><form id="position">
-<label for="fen">Position (FEN)</label>
-<input id="fen" spellcheck="false" autocomplete="off" required>
-<div class="controls">
-<button class="action">Load</button>
-
-</div>
-</form></details>
-<p id="move-label"></p>
-<div id="moves"></div>
-</aside>
+    <div class="frame">
+        <div id="ranks"></div>
+        <div id="board" aria-label="Chess board"></div>
+        <div id="files"></div>
+    </div>
+    <aside>
+        <label class="row">Search depth
+            <select id="depth"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+        </label>
+        <p id="delay" hidden>Deep searches can take several minutes.</p>
+        <button id="hint" class="action">Show best move</button>
+        <label><input type="checkbox" id="auto"> Engine replies after my move</label>
+        <p id="advice" role="status"></p>
+        <div class="controls">
+            <button class="action" id="flip">Flip board</button>
+            <button class="action" id="undo">Undo</button>
+            <button class="action" id="reset">Reset</button>
+        </div>
+        <section><h2>Move history</h2><div id="history"></div></section>
+        <section><h2 id="move-label"></h2><div id="moves"></div></section>
+        <details>
+            <summary>Load a position</summary>
+            <form id="position">
+                <label for="fen">Position (FEN)</label>
+                <input id="fen" spellcheck="false" autocomplete="off" required>
+                <div class="controls"><button class="action">Load</button></div>
+            </form>
+        </details>
+    </aside>
 </div>
 </main>
 <dialog id="promotion"><form method="dialog"><p>Choose a promotion</p><div class="controls" id="choices"></div><button class="action">Cancel</button></form></dialog>
@@ -208,7 +237,7 @@ async function update(fen, move = '', undo = false) {
     get('depth').disabled = true;
     try {
         const autoReply = move && get('auto').checked;
-        if (autoReply) get('advice').textContent = 'Engine thinking…';
+        if (autoReply) get('advice').textContent = 'Engine thinking.';
         const data = await loadPosition(fen, move, undo, autoReply);
         if (autoReply && data.best) {
             await loadPosition(current, data.best, false, false);
@@ -225,12 +254,18 @@ function analysisText(data) {
     const a=data.analysis;
     return 'Depth '+a.depth+' · '+data.best+' · '+a.nodes.toLocaleString()+' nodes · '+a.ms+' ms';
 }
-get('depth').onchange=()=>{suggested='';get('advice').textContent='';draw()};
+get('brand').append(pieceSvg('N', true));
+get('depth').onchange = () => {
+    get('delay').hidden = Number(get('depth').value) < 6;
+    suggested = '';
+    get('advice').textContent = '';
+    draw();
+};
 get('hint').onclick=async()=>{
     if(busy || !moves.length) return;
     busy=true;
     get('depth').disabled=true;
-    get('advice').textContent='Engine thinking…';
+    get('advice').textContent='Engine thinking.';
     try {
         const response=await fetch('/moves?'+new URLSearchParams({fen:current,analyze:'1',depth:get('depth').value}));
         if(!response.ok) throw Error('Search failed');

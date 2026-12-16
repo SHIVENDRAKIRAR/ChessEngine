@@ -61,11 +61,12 @@ try {
     if (!$compiler) { $compiler = 'C:\msys64\ucrt64\bin\g++.exe' }
     if (!(Test-Path $compiler)) { throw 'Install MSYS2 UCRT64 g++ or add g++ to PATH.' }
     $env:Path = (Split-Path $compiler) + ';' + $env:Path
-    $sources = Get-ChildItem $root -Filter *.cpp
-    $inputs = @($sources) + @(Get-ChildItem $root -Filter *.hpp)
+    $include = Join-Path $root 'include'
+    $sources = Get-ChildItem (Join-Path $root 'src') -Filter *.cpp
+    $inputs = @($sources) + @(Get-ChildItem $include -Filter *.hpp)
     if (!(Test-Path $engine) -or ($inputs | Where-Object LastWriteTimeUtc -gt (Get-Item $engine).LastWriteTimeUtc)) {
         $pending = Join-Path $cache 'building.exe'
-        & $compiler -std=c++17 -O2 @($sources.FullName) -o $pending
+        & $compiler -std=c++17 -O2 -I $include @($sources.FullName) -o $pending
         if ($LASTEXITCODE) { throw 'Compilation failed. See compiler output above.' }
         Move-Item -Force $pending $engine
     }
@@ -115,7 +116,7 @@ try {
                     $depth = $query['depth']
                     if (!$query.ContainsKey('depth')) { $depth = '4' }
                     $body = 'Invalid position or illegal move.'
-                    if ($depth -cmatch '^[1-4]\z' -and $fen -and $fen.Length -le 128 -and
+                    if ($depth -cmatch '^[1-8]\z' -and $fen -and $fen.Length -le 128 -and
                         $fen -match '^[PNBRQKpnbrqk1-8/]+ [wb] [KQkq-]+ (-|[a-h][36]) [0-9]+ [0-9]+\z' -and
                         (!$move -or $move -cmatch '^[a-h][1-8][a-h][1-8][nbrq]?\z')) {
                         $state = Get-BoardState $fen $move

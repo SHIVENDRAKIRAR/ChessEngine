@@ -1,4 +1,4 @@
-#include "../movegen.hpp"
+#include "movegen.hpp"
 #include <cassert>
 
 void round_trip(const char* fen, const char* from, const char* to, Promotion promotion,
